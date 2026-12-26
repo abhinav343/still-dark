@@ -7,8 +7,19 @@ const MODEL_ROUTERS = [
 ];
 const WEATHER = "https://api.open-meteo.com";
 
-/** Return the text of _headers for one site. `partners` are the origins it may contact. */
-export function headersFor({ network, partners = [] }) {
+// What a dome's bridge loads before it can answer. The files import each other several levels
+// deep, so a browser would find them one round trip at a time. Named here, they load together.
+const BRIDGE_FILES = [
+  "runtime/action-bridge.js", "runtime/action-transport.js", "runtime/actions.js", "runtime/form-actions.js",
+  "runtime/discovered-actions.js", "runtime/web-crypto.js", "runtime/trusted-types.js", "bridge/bridge-actions.js",
+  "action-specs.js", "dome-logic.js", "weather.js", "sky/index.js", "sky/bodies.js", "sky/time.js",
+];
+
+/**
+ * Return the text of _headers for one site. `partners` are the origins it may contact.
+ * `sharesActions` is true for a dome, which answers other sites through its bridge.
+ */
+export function headersFor({ network, partners = [], sharesActions = false }) {
   // agentify-website is the runtime's own policy, the only code that may write HTML text.
   const common = [
     "default-src 'none'", "script-src 'self'", "img-src 'self' data:", "font-src 'self'", "base-uri 'none'",
@@ -41,6 +52,9 @@ export function headersFor({ network, partners = [] }) {
     "  ! Content-Security-Policy",
     `  Content-Security-Policy: ${bridge}`,
     "  ! Cross-Origin-Opener-Policy",
+    // Some hosts drop the .html from the address.
+    ...(sharesActions ? ["/bridge/action-bridge", "/bridge/action-bridge.html"].flatMap((file) =>
+      [file, `  Link: ${BRIDGE_FILES.map((f) => `</${f}>; rel=modulepreload`).join(", ")}`]) : []),
     "/runtime/sandbox-worker.js",
     "  ! Content-Security-Policy",
     "  Content-Security-Policy: default-src 'none'; script-src blob:; connect-src 'none'; worker-src 'none'",

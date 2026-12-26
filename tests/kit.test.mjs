@@ -8,6 +8,7 @@ import test, { after, before } from "node:test";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { checkAgentNames, makeDome } from "../kit/make-dome.mjs";
+import { applyHeaders } from "../scripts/headers.mjs";
 import { ROOT, readJson } from "./helpers/build.mjs";
 import { DOMES } from "./helpers/sites.mjs";
 
@@ -42,6 +43,26 @@ test("a valid settings file makes a whole site", async () => {
   assert.deepEqual(await readJson(outDir, "dome.json"), CONFIG);
   for (const file of await textFiles(outDir)) assert.doesNotMatch(await readFile(file, "utf8"), /@@[A-Za-z_.]+@@/, file);
   assert.match(await readFile(path.join(outDir, "index.html"), "utf8"), /Tenerife Dome/);
+});
+
+test("the bridge's headers name every file it loads, and no others", async () => {
+  const outDir = path.join(temp, "good");
+  const needed = new Set();
+  const follow = async (file) => {
+    if (needed.has(file)) return;
+    needed.add(file);
+    const code = await readFile(path.join(outDir, file), "utf8");
+    for (const [, from] of code.matchAll(/^\s*(?:import|export)\s[^;]*?from\s*["'](\.[^"']+)["']/gm)) await follow(path.posix.join(path.posix.dirname(file), from));
+  };
+  await follow("runtime/action-bridge.js");
+  await follow("bridge/bridge-actions.js");
+  const headers = await readFile(path.join(outDir, "_headers"), "utf8");
+  for (const page of ["/bridge/action-bridge", "/bridge/action-bridge.html"]) {
+    const named = [...applyHeaders(headers, page).link.matchAll(/<\/([^>]+)>; rel=modulepreload/g)].map((m) => m[1]);
+    assert.deepEqual(named.sort(), [...needed].sort(), page);
+  }
+  // Cloudflare Pages ignores a longer line.
+  for (const line of headers.split("\n")) assert.ok(line.length <= 2000, line.slice(0, 60));
 });
 
 test("the three demo observatories are valid and say they are demos", async () => {

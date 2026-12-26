@@ -135,7 +135,7 @@ export async function makeDome({ config, outDir }) {
   await rename(path.join(out, "dome.hocon"), path.join(out, `${dome.network}.hocon`));
   await fillTokens(out, dome);
   await writeFile(path.join(out, "dome.json"), `${JSON.stringify(dome, null, 2)}\n`);
-  await writeFile(path.join(out, "_headers"), headersFor({ network: dome.network }));
+  await writeFile(path.join(out, "_headers"), headersFor({ network: dome.network, sharesActions: true }));
   const log = await buildNetwork(out, dome.network);
   await checkAgentNames(out, dome.network);
   return { network: dome.network, outDir: out, log };
