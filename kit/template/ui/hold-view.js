@@ -25,7 +25,7 @@ const remember = (name) => {
  * Show the request and wait for the visitor.
  * `request` is { raDeg, decDeg, start, end }, times in UTC. Resolves with { confirmed, contact }.
  */
-export function showHoldForm({ dome, request }) {
+export async function showHoldForm({ dome, request }) {
   const [start, end] = [Date.parse(request.start), Date.parse(request.end)];
   // The Sun's time at the dome, to the nearest half hour. It is close to the clock there.
   const shift = Math.round((dome.lonDeg / 15) * 2) * 30 * MIN;
@@ -36,6 +36,11 @@ export function showHoldForm({ dome, request }) {
   const sheet = h("link", { rel: "stylesheet", href: new URL("./styles.css", import.meta.url).href });
   const icon = h("link", { rel: "icon", href: new URL("./favicon.svg", import.meta.url).href, type: "image/svg+xml" });
   const width = h("meta", { name: "viewport", content: "width=device-width, initial-scale=1" });
+  // Show the form once its styles are in, or after 1.5 s without them.
+  const styled = new Promise((resolve) => {
+    sheet.onload = sheet.onerror = resolve;
+    setTimeout(resolve, 1500);
+  });
   document.head.append(width, icon, sheet);
   document.body.classList.add("hold-window");
 
@@ -57,6 +62,7 @@ export function showHoldForm({ dome, request }) {
     h("p", {}, `Star at RA ${request.raDeg}°, Dec ${request.decDeg}°.`),
     form,
     h("p", { class: "small" }, "If you came from a chat, it stops listening after about a minute. A time you hold here stays held, and this dome's page lists it."));
+  await styled;
   document.body.append(box);
   heading.focus();
 
