@@ -1,0 +1,15 @@
+{
+  "network": "atacama_dome",
+  "label": "Atacama Dome",
+  "demo": true,
+  "area": "Atacama, Chile",
+  "latDeg": -24.6,
+  "lonDeg": -70.4,
+  "minAltDeg": 30,
+  "maxSunAltDeg": -15,
+  "apertureCm": 60,
+  "faintestVmag": 14.5,
+  "minDepthPct": 0.3,
+  "closedNights": [],
+  "holdCallers": ["https://still-dark.pages.dev"]
+}

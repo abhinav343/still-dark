@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>@@dome.label@@: ask this telescope for time</title>
+  <meta name="description" content="@@dome.label@@, @@dome.area@@. Ask whether this observatory can watch a star at a given time.">
+  <meta name="theme-color" content="#1B1464">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/sofia-sans-extra-condensed.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="dome-page.js"></script>
+  <script type="module" src="site.js"></script>
+</head>
+<body data-demo="@@dome.demo@@">
+  <a class="skip" href="#check">Skip to the check form</a>
+  <p class="demo-band"><strong>Demo.</strong> This telescope is invented. The place, the sky and the weather are real.</p>
+
+  <header class="hero">
+    <div class="hero-text">
+      <h1>@@dome.label@@</h1>
+      <p class="hero-area">@@dome.area@@. A @@dome.apertureCm@@ cm telescope that answers for itself.</p>
+      <nav aria-label="Sections">
+        <a href="#tonight">Tonight</a>
+        <a href="#limits">Limits</a>
+        <a href="#check">Check a time</a>
+        <a href="#held">Held times</a>
+        <a href="#assistant">Assistant</a>
+      </nav>
+    </div>
+    <svg class="dome-shape" viewBox="0 0 400 300" aria-hidden="true" focusable="false">
+      <path class="d-yellow" d="M20 215a180 180 0 0 1 360 0z"/>
+      <path class="d-ink" d="M206 20h58l22 195h-80z"/>
+      <path class="d-yellow" d="M0 228h400v72H0z"/>
+    </svg>
+  </header>
+
+  <main>
+    <div id="fatal" class="notice-stop" role="alert" hidden></div>
+
+    <section id="tonight" class="tonight" aria-labelledby="tonight-heading">
+      <h2 id="tonight-heading">Tonight</h2>
+      <p id="tonight-line" class="big-line" role="status">Working out the night.</p>
+      <div id="tonight-strip" class="strip" aria-hidden="true"></div>
+      <p id="tonight-cloud" class="note"></p>
+    </section>
+
+    <section id="limits" class="limits" aria-labelledby="limits-heading">
+      <h2 id="limits-heading">What it can do</h2>
+      <dl id="limits-list">
+        <div><dt>Lowest altitude</dt><dd>@@dome.minAltDeg@@°</dd></div>
+        <div><dt>Sun must be below</dt><dd>@@dome.maxSunAltDeg@@°</dd></div>
+        <div><dt>Faintest star</dt><dd>V @@dome.faintestVmag@@</dd></div>
+        <div><dt>Smallest dip</dt><dd>@@dome.minDepthPct@@%</dd></div>
+        <div><dt>Position</dt><dd id="limit-place">@@dome.latDeg@@, @@dome.lonDeg@@</dd></div>
+        <div><dt>Closed nights</dt><dd id="limit-closed">None listed</dd></div>
+      </dl>
+    </section>
+
+    <section id="check" class="check" aria-labelledby="check-heading">
+      <div>
+        <h2 id="check-heading">Check a time</h2>
+        <p class="note">Give a star and a window. This is the same check that other sites' agents use.</p>
+        <form id="check-form" novalidate>
+          <div class="fields">
+            <label class="field">Right ascension, degrees
+              <input name="raDeg" type="number" inputmode="decimal" step="any" min="0" max="360" required>
+            </label>
+            <label class="field">Declination, degrees
+              <input name="decDeg" type="number" inputmode="decimal" step="any" min="-90" max="90" required>
+            </label>
+            <label class="field">Brightness, V
+              <input name="vmag" type="number" inputmode="decimal" step="0.1" value="11" required>
+            </label>
+            <label class="field">Dip, %
+              <input name="depthPct" type="number" inputmode="decimal" step="0.1" value="1.5" required>
+            </label>
+            <label class="field">Start, UTC
+              <input name="start" type="datetime-local" required>
+            </label>
+            <label class="field">End, UTC
+              <input name="end" type="datetime-local" required>
+            </label>
+          </div>
+          <p id="check-error" class="error" role="alert" hidden></p>
+          <button class="btn" type="submit">Check this time</button>
+        </form>
+      </div>
+      <div id="check-answer" class="answer" role="status"><p>The answer appears here.</p></div>
+    </section>
+
+    <section id="held" class="held" aria-labelledby="held-heading">
+      <h2 id="held-heading">Held times</h2>
+      <p class="note">Kept in this browser only. This site has no server, so the observatory is not told.</p>
+      <div id="held-list"></div>
+    </section>
+
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <div class="assistant-intro">
+        <h2 id="assistant-heading">Ask this dome</h2>
+        <div>
+          <p>The dome's own agent answers from its limits, its sky and its forecast. The form above gives the same answers without it.</p>
+          <p class="small">The page needs no key. The chat needs your own key from an AI provider. Your messages and the dome's answers go to the provider you choose.</p>
+          <p id="assistant-status" class="assistant-status" role="status">Connecting the assistant. If this message stays, it could not load. The rest of the page still works.</p>
+          <ul id="assistant-notices" class="assistant-notices" aria-live="polite"></ul>
+        </div>
+      </div>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <details class="settings-drawer">
+          <summary>AI model settings and key <span>only the chat needs this</span></summary>
+          <div data-ns-slot="settings"></div>
+        </details>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p>Cloud forecasts by <a href="https://open-meteo.com/">Open-Meteo</a>, CC BY 4.0. Sky positions are worked out in this page.</p>
+    <p>Other agent sites can ask this one: <a href="@@dome.network@@.network.json">agent network</a>, <a href="agent-manifest.json">site manifest</a>.</p>
+    <p id="planners" hidden>Planners that may ask to hold time here: </p>
+    <p><a href="NOTICE.txt">Licences and credits</a></p>
+    <p>Made with the Dome Kit from <a href="https://github.com/abhinav343/still-dark">Still Dark</a>. Any observatory can publish a site like this.</p>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "local": {
+    "still_dark": "http://127.0.0.1:8401",
+    "tenerife_dome": "http://localhost:8402",
+    "nsw_dome": "http://localhost:8403",
+    "atacama_dome": "http://localhost:8404"
+  },
+  "prod": {
+    "still_dark": "https://still-dark.pages.dev",
+    "tenerife_dome": "https://tenerife-dome.pages.dev",
+    "nsw_dome": "https://nsw-dome.pages.dev",
+    "atacama_dome": "https://atacama-dome.pages.dev"
+  }
+}

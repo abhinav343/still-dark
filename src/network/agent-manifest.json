@@ -1,0 +1,69 @@
+{
+  "brand": "Still Dark",
+  "networks": [
+    {
+      "name": "still_dark",
+      "front_man": "night_planner",
+      "hocon": "./still_dark.network.json",
+      "description": "Find planet transits your telescope can only half see, ask observatories where it is still dark, and build the handover.",
+      "tags": ["agentified-website", "astronomy"],
+      "sample_queries": [
+        "Which transits in the next 7 nights can I only partly see from here?",
+        "Find a transit in the next 14 nights that needs a partner, ask the domes who can take the rest, and show me the handover.",
+        "Which transits of stars brighter than V 11 can I see completely in the next 14 nights?",
+        "Which partner observatories can you ask, and are they real?",
+        "Point the Tenerife telescope at WASP-43 for me tonight."
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": ["@@origin.tenerife_dome@@", "@@origin.nsw_dome@@", "@@origin.atacama_dome@@"],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls only the partner domes in allowed_peers, each after the visitor agrees, plus page-local actions."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "still_dark",
+    "front_man": "night_planner",
+    "available": false,
+    "reason": "This is a static site. A public MCP endpoint needs a server, which it does not have."
+  },
+  "theme": {
+    "primary": "#1B1464"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "still_dark",
+        "front_man": "night_planner",
+        "aliases": ["still_dark", "night_planner"],
+        "url": "still_dark"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": ["get_night_state", "find_transits", "get_transit", "stitch_handover", "use_plan"]
+  }
+}

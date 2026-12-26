@@ -1,0 +1,68 @@
+{
+  "brand": "@@dome.label@@",
+  "networks": [
+    {
+      "name": "@@dome.network@@",
+      "front_man": "@@dome.desk@@",
+      "hocon": "./@@dome.network@@.network.json",
+      "description": "Ask @@dome.label@@ whether its telescope can observe a star at a given time, and hold the time.",
+      "tags": ["agentified-website", "astronomy", "observatory"],
+      "sample_queries": [
+        "What telescope do you have, and what are its limits?",
+        "RA 154.908 Dec -9.806, V 12.3, depth 2.6%. Can you observe 2027-03-14 20:47 to 23:57 UTC?",
+        "Which nights are you closed?",
+        "Can you measure the brightness of the star for me and send the data?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "https://api.otari.ai/api/v1",
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Calls no other site. Local agents and page-local actions only."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "@@dome.network@@",
+    "front_man": "@@dome.desk@@",
+    "available": false,
+    "reason": "This is a static site. A public MCP endpoint needs a server, which it does not have."
+  },
+  "theme": {
+    "primary": "#1B1464"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "@@dome.network@@",
+        "front_man": "@@dome.desk@@",
+        "aliases": ["@@dome.network@@", "@@dome.desk@@"],
+        "url": "@@dome.network@@"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": ["get_dome", "check_window", "hold_time"]
+  }
+}

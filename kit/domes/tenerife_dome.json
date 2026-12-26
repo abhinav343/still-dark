@@ -1,0 +1,15 @@
+{
+  "network": "tenerife_dome",
+  "label": "Tenerife Dome",
+  "demo": true,
+  "area": "Tenerife, Spain",
+  "latDeg": 28.3,
+  "lonDeg": -16.5,
+  "minAltDeg": 30,
+  "maxSunAltDeg": -12,
+  "apertureCm": 40,
+  "faintestVmag": 13.5,
+  "minDepthPct": 0.4,
+  "closedNights": ["2027-01-20"],
+  "holdCallers": ["https://still-dark.pages.dev"]
+}

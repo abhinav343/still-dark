@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Still Dark: share a transit with a telescope where it is still night</title>
+  <meta name="description" content="Finds the exoplanet transits your telescope can only half see, asks observatories where it is still dark to take the rest, and builds the handover.">
+  <meta name="theme-color" content="#FFC91F">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/sofia-sans-extra-condensed.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <a class="skip" href="#find">Skip to the planner</a>
+
+  <header class="top">
+    <a class="brand" href="./">Still Dark</a>
+    <nav aria-label="Sections">
+      <a href="#find">Find</a>
+      <a href="#transit">Hand over</a>
+      <a href="#assistant">Assistant</a>
+      <a href="#how">How it works</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="opening" aria-labelledby="headline">
+      <h1 id="headline"><span class="day-half">Dawn here.</span> <span class="night-half">Still dark there.</span></h1>
+      <p class="lead">When a planet passes in front of its star, the star dims for a few hours. Still Dark finds the dips your telescope can only partly see, asks observatories further around the Earth to watch the rest, and shows who watches when.</p>
+    </section>
+
+    <section class="map-block" aria-labelledby="map-heading">
+      <h2 id="map-heading" class="sr">Day and night during the transit</h2>
+      <div id="map" class="map"></div>
+      <div class="scrub">
+        <div class="scrub-read">
+          <output id="scrub-time" class="scrub-time" for="scrub">--:-- UTC</output>
+          <p id="scrub-day" class="scrub-day"></p>
+        </div>
+        <div class="scrub-main">
+          <label id="scrub-label" for="scrub">Drag to move the night</label>
+          <div class="scrub-track">
+            <div id="scrub-legs" class="scrub-legs" aria-hidden="true"></div>
+            <input id="scrub" type="range" min="0" max="1440" step="5" value="0">
+          </div>
+          <p id="scrub-state" class="scrub-state"></p>
+        </div>
+        <button id="scrub-play" class="btn btn-line" type="button">Play the night</button>
+      </div>
+    </section>
+
+    <noscript><p class="band-note">This planner runs in your browser and needs JavaScript.</p></noscript>
+    <div id="fatal" class="notice notice-stop" role="alert" hidden></div>
+
+    <section id="find" class="find">
+      <form id="home-form" class="home-form" novalidate>
+        <h2>Where are you?</h2>
+        <p id="home-note" class="note"></p>
+        <div class="fields">
+          <label class="field wide">Place
+            <select id="home-place"><option value="">Loading places</option></select>
+          </label>
+          <label class="field">Latitude, degrees
+            <input id="home-lat" name="latDeg" type="number" inputmode="decimal" step="any" min="-90" max="90" required>
+          </label>
+          <label class="field">Longitude, degrees east
+            <input id="home-lon" name="lonDeg" type="number" inputmode="decimal" step="any" min="-180" max="180" required>
+          </label>
+          <label class="field">Lowest altitude, degrees
+            <input aria-describedby="home-alt-hint" id="home-alt" name="minAltDeg" type="number" inputmode="decimal" step="1" min="0" max="80" required>
+            <small id="home-alt-hint">How high a star must be for you to use it</small>
+          </label>
+          <label class="field">Dark enough when
+            <select id="home-sun" name="maxSunAltDeg">
+              <option value="-12">Sun 12° below the horizon</option>
+              <option value="-15">Sun 15° below</option>
+              <option value="-18">Sun 18° below</option>
+            </select>
+          </label>
+        </div>
+        <p id="home-error" class="error" role="alert" hidden></p>
+        <button class="btn" type="submit">Set my place</button>
+        <p class="small">Your coordinates are not sent to the domes or the assistant. The weather service gets them rounded to 0.1°, about 11 km. If you use the assistant, it sees the times a star is visible from here, and those hint at roughly where you are.</p>
+      </form>
+
+      <form id="search-form" class="search-form" novalidate>
+        <h2>Find transits</h2>
+        <p class="note">You need the whole event plus an hour of steady starlight on each side.</p>
+        <div class="fields">
+          <label class="field">From the night of
+            <input id="search-date" name="fromDate" type="date" required>
+          </label>
+          <label class="field">Nights, 1 to 14
+            <input id="search-nights" name="nights" type="number" min="1" max="14" step="1" value="7" required>
+          </label>
+          <label class="field">Faintest star, V
+            <input aria-describedby="search-vmag-hint" id="search-vmag" name="maxVmag" type="number" inputmode="decimal" min="1" max="13.5" step="0.1" value="13">
+            <small id="search-vmag-hint">A higher number means a fainter star</small>
+          </label>
+          <label class="field">Smallest dip, %
+            <input aria-describedby="search-depth-hint" id="search-depth" name="minDepthPct" type="number" inputmode="decimal" min="0.1" max="10" step="0.1" value="0.5">
+            <small id="search-depth-hint">How much the star dims</small>
+          </label>
+          <fieldset class="field wide choice">
+            <legend>Show</legend>
+            <div class="choice-row">
+            <label><input type="radio" name="show" value="need_partner" checked><span>Needs a partner</span></label>
+            <label><input type="radio" name="show" value="complete"><span>Complete from here</span></label>
+            <label><input type="radio" name="show" value="all"><span>All</span></label>
+            </div>
+          </fieldset>
+        </div>
+        <p id="search-error" class="error" role="alert" hidden></p>
+        <button class="btn" type="submit">Find transits</button>
+      </form>
+
+      <div class="results">
+        <p id="results-status" class="results-status" role="status" tabindex="-1">Loading planets and places.</p>
+        <p id="results-key" class="results-key" hidden><span class="key-bar" aria-hidden="true"></span> The outline is the window you need. The solid part is what your telescope can see.</p>
+        <ol id="results-list" class="results-list"></ol>
+      </div>
+    </section>
+
+    <section id="transit" class="transit" aria-labelledby="transit-heading">
+      <h2 id="transit-heading" tabindex="-1">Pick a transit</h2>
+      <div id="transit-body"><p class="empty">Choose a transit in the list above. Its window, and the part you would miss, appear here.</p></div>
+      <div id="ask" class="ask" hidden>
+        <h3 id="ask-heading" tabindex="-1">Ask the domes</h3>
+        <p class="ask-note"><strong>Without AI.</strong> This page asks each dome's own site directly. You see the exact words first, and nothing is sent until you press Ask.</p>
+        <p id="ask-needless" class="ask-note" hidden>You can see all of this one yourself, so you do not need a partner. You can still ask.</p>
+        <button id="ask-all" class="btn btn-yellow" type="button">Ask the domes</button>
+        <ul id="ask-list" class="ask-list"></ul>
+        <p id="ask-status" class="sr" role="status"></p>
+      </div>
+    </section>
+
+    <section id="plan" class="plan" aria-labelledby="plan-heading">
+      <h2 id="plan-heading" tabindex="-1">Handover plan</h2>
+      <div id="plan-body"><p class="empty">No plan yet. When a dome answers, who observes when appears here.</p></div>
+      <p id="plan-status" class="plan-status" role="status"></p>
+    </section>
+
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <div class="assistant-intro">
+        <h2 id="assistant-heading">Ask the assistant</h2>
+        <div>
+          <p>It does the same job in conversation: finds transits, asks the domes with your consent, and puts a plan on this page when you agree. Everything above works without it.</p>
+          <p class="small">The planner needs no key. The chat needs your own key from an AI provider. Your messages and this page's results go to the provider you choose. Your coordinates do not, but the visibility times in the results hint at roughly where you are.</p>
+          <p id="assistant-status" class="assistant-status" role="status">Connecting the assistant. If this message stays, it could not load. The planner above still works.</p>
+          <ul id="assistant-notices" class="assistant-notices" aria-live="polite"></ul>
+        </div>
+      </div>
+      <div class="agents" role="group" aria-label="The agents and where they run">
+        <div class="agents-here">
+          <p>On this page</p>
+          <ol>
+            <li><b>Night planner</b><span>Talks to you and finds transits</span></li>
+            <li><b>Handover desk</b><span>Asks the domes and joins their answers</span></li>
+          </ol>
+        </div>
+        <p class="agents-stop"><b>You say yes</b><span>before each question leaves</span></p>
+        <div class="agents-there">
+          <p>On each observatory's own site</p>
+          <ul id="agents-domes"></ul>
+        </div>
+      </div>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <details class="settings-drawer">
+          <summary>AI model settings and key <span>only the chat needs this</span></summary>
+          <div data-ns-slot="settings"></div>
+        </details>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="how" class="how">
+    <h2>How it works</h2>
+    <div class="how-text">
+      <p>A planet crossing its star dims it for a few hours. If dawn or the horizon cuts that short, you cannot time it well. Another telescope further around the Earth can finish the job, as long as the two overlap. This page asks for at least 20 shared minutes, so that their measurements can be put on one scale.</p>
+      <p>Each dome runs its own site, with its own agent, and answers for itself: its horizon, its limits, its weather, its closed nights and bookings. The buttons above ask it fixed questions. The assistant starts from a plain request and asks the same way. This page then works out the star and the Sun for that place again. A claim that differs by more than 5 minutes is marked and left out.</p>
+    </div>
+    <div class="how-text">
+      <h3>Limits</h3>
+      <p>The three partner domes are demos. The places, the sky and the weather are real. The telescopes and their bookings are not. No real observatory has joined yet. Joining takes one settings file and free hosting.</p>
+      <p>A handover is a plan. It cannot promise clear sky, and it does not combine the measurements. The horizon is one lowest altitude, not a profile. Old timings drift, and the page says so when a transit could be more than 15 minutes off.</p>
+      <h3>Partner sites</h3>
+      <ul id="partner-links" class="plain"></ul>
+    </div>
+    <div class="how-text">
+      <h3>Data and credit</h3>
+      <p id="planet-credit">Planet data comes from the NASA Exoplanet Archive.</p>
+      <p>Cloud forecasts by <a href="https://open-meteo.com/">Open-Meteo</a>, CC BY 4.0. Coastlines from Natural Earth.</p>
+      <h3>For agents and developers</h3>
+      <ul class="plain">
+        <li><a href="still_dark.network.json">Agent network</a></li>
+        <li><a href="agent-manifest.json">Site manifest</a></li>
+        <li><a href="https://github.com/abhinav343/still-dark">Source on GitHub</a></li>
+        <li><a href="NOTICE.txt">Licences and credits</a></li>
+      </ul>
+    </div>
+  </footer>
+</body>
+</html>

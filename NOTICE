@@ -1,0 +1,69 @@
+Still Dark
+Copyright (c) 2026 Abhinav Gupta. Licensed under the MIT License (see LICENSE),
+except for the third-party material listed below.
+
+Third-party software
+--------------------
+
+vendor/agentic-web/
+  Copied from cognizant-ai-labs/agentic-web at commit 3655714.
+  Licence: Apache License, Version 2.0. The full text is in vendor/agentic-web/LICENSE.
+  Contents: the conformance checker (vendor/agentic-web/conformance/), the build and
+  serve scripts and templates of the agentify-website skill
+  (vendor/agentic-web/skills/agentify-website/scripts/ and templates/), and the
+  browser runtime (vendor/agentic-web/skills/agentify-website/runtime/).
+
+  The browser runtime is derived from cognizant-ai-lab/nsdeploy, commit 53a787c,
+  under Apache 2.0. Its own licence text is in
+  vendor/agentic-web/skills/agentify-website/runtime/LICENSE.txt. The
+  agentic-web project edited it; its edits are listed in
+  vendor/agentic-web/skills/agentify-website/runtime/README.md and noted near the top of
+  each edited file. Still Dark uses the files as they came from agentic-web, unchanged.
+  Only the folders it needs are included.
+
+  runtime/generated/agent-runner.bundle.js is a prebuilt file from the same project. It
+  contains code from these npm packages, under the licences they publish: @langchain/core,
+  @langchain/openai, langsmith, zod and js-sha256 (MIT), and openai (Apache 2.0).
+
+  Neither project endorses Still Dark.
+
+Fonts
+-----
+
+Sofia Sans, Copyright 2019 The Sofia Sans Project Authors
+(https://github.com/lettersoup/Sofia-Sans). Licence: SIL Open Font License, Version 1.1.
+Files: src/ui/fonts/ and kit/template/ui/fonts/, each with its OFL.txt.
+Used for the page type. The fonts are self-hosted.
+
+Map outline
+-----------
+
+src/data/land.json holds the land outline used to draw the flat world map. It comes
+from Natural Earth land data (public domain), taken from the world-atlas 2.0.2 package,
+Copyright 2013-2019 Michael Bostock, ISC licence, and rounded to 0.1 degree.
+
+  Permission to use, copy, modify, and/or distribute this software for any purpose
+  with or without fee is hereby granted, provided that the above copyright notice
+  and this permission notice appear in all copies.
+  
+  THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+  REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+  FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+  INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS
+  OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER
+  TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
+  THIS SOFTWARE.
+
+Data sources
+------------
+
+- NASA Exoplanet Archive, planetary systems table (default parameter sets). The site
+  carries the archive's acknowledgement. src/data/planets.json is a dated snapshot.
+- Open-Meteo hourly cloud cover forecast, licensed under CC BY 4.0
+  (https://open-meteo.com/). Each page credits it.
+
+Prior tools (not used as code)
+------------------------------
+
+Swarthmore Transit Finder, ExoClock scheduler and tilepy are named in the README as
+related work. None of their code is included here.

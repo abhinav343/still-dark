@@ -1,0 +1,258 @@
+// Mounts the assistant in the page and words its questions to the visitor. The planner
+// does not depend on this file: when the runtime cannot load, the page still works.
+import * as api from "./planner/api.js";
+
+const clock = (iso) => iso.slice(11, 16);
+const spell = (iso) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
+
+/** Boots the browser runtime and shows the page's own dialog before an action that changes the page. */
+export class AssistantMount {
+  static GREETING = "I can find transits your telescope only half sees, ask the domes for the rest, and put a handover on this page. Try: which transits this week need a partner?";
+
+  static DIALOGS = {
+    use_plan: {
+      title: "Put this plan on the page?",
+      sentence: "The handover section will show this plan, ready to save or print. It replaces any plan already there. No telescope is booked.",
+      confirm: "Use this plan",
+      decline: "Don't use it",
+    },
+  };
+
+  static NO_KEY = "The planner above works without a key. The chat needs one. Open \"AI model settings and key\" below to add yours.";
+
+  /** Boot the runtime and say how it went. Returns the engine, or null. */
+  static async start() {
+    const status = document.querySelector("#assistant-status");
+    const siteBase = new URL("./", import.meta.url).href;
+    try {
+      // Load the runtime here, so a missing or broken runtime is reported too.
+      const { boot } = await import("./runtime/index.js");
+      const booted = await boot("#agent-app", {
+        originUrl: siteBase,
+        sandboxWorkerUrl: new URL("runtime/sandbox-worker.js", siteBase).href,
+      });
+      const { engine, trace } = booted;
+      AssistantMount.engine = engine;
+      AssistantMount.defaultReview = engine.onActionConfirm;
+      engine.onActionConfirm = AssistantMount.review;
+      AssistantMount.defaultConsent = engine.onConsent;
+      engine.onConsent = AssistantMount.consent;
+      AssistantMount.refuseTwins(engine);
+      trace.addEventListener("event", ({ detail }) => AssistantMount.notice(detail));
+      const input = document.querySelector("#ns-input");
+      input?.setAttribute("aria-label", "Message to the assistant");
+      if (input) input.placeholder = "Ask about a night, a planet or a handover";
+      const needsKey = AssistantMount.needsKey(engine);
+      // The runtime opens its settings when there is no key. Here they stay a closed drawer,
+      // because the planner needs none.
+      const drawer = document.querySelector(".settings-drawer");
+      if (drawer) drawer.open = false;
+      status.textContent = needsKey ? AssistantMount.NO_KEY : "The assistant is connected to this page.";
+      // A chat that cannot answer yet stays small.
+      document.querySelector("#agent-app").classList.toggle("needs-key", needsKey);
+      AssistantMount.greet(needsKey);
+      return engine;
+    } catch (error) {
+      // The page must keep working without the assistant.
+      status.textContent = "The assistant could not load. The planner above still works.";
+      const drawer = document.querySelector(".settings-drawer");
+      if (drawer) drawer.hidden = true;
+      console.error("Assistant startup failed", error);
+      return null;
+    }
+  }
+
+  /**
+   * Refuse a partner network that defines two agents with one name, as the specification asks.
+   * The runtime's own check does not look for this, and would run the last of the two.
+   */
+  static refuseTwins(engine) {
+    const compile = engine._compile.bind(engine);
+    engine._compile = async (...args) => {
+      const compiled = await compile(...args);
+      const names = compiled.network.config.tools.map((tool) => tool.name);
+      if (new Set(names).size !== names.length) throw new Error(`Two agents in ${compiled.network.name} have the same name, so it was not used.`);
+      return compiled;
+    };
+  }
+
+  /** The same test as the runtime's "API key required" badge. */
+  static needsKey(engine) {
+    return !engine.mockLLM && !engine.publisherFundedLLM && (!engine.byokKey || engine.byokKey === "demo");
+  }
+
+  /** Replace the runtime's general first message. "New chat" keeps it for the visit. */
+  static greet(needsKey) {
+    const first = document.querySelector("#ns-msgs .ns-msg.bot");
+    if (first) first.textContent = needsKey ? `${AssistantMount.GREETING}\n\nThis chat needs an AI provider key first. The planner above does not.` : AssistantMount.GREETING;
+  }
+
+  /* ---------- problems the visitor should see on the page, not only in the chat ---------- */
+
+  /** The dome's name for a host the runtime reports, such as "localhost:8402". */
+  static label(host, otherwise = host) {
+    const link = [...document.querySelectorAll("#partner-links a")].find((a) => new URL(a.href).host === host);
+    return link?.textContent || otherwise || "A partner site";
+  }
+
+  /** What one trace event means for the visitor, or null when it is routine. */
+  static problemIn(event) {
+    const said = `${event.error || ""} ${event.reason || ""} ${event.resultPreview || ""} ${event.preview || ""}`;
+    if (event.kind === "composition_limit") return `A limit stopped part of this answer: ${event.reason}.`;
+    if (/composition (cycle|depth)/i.test(said)) return `A partner call was stopped: ${event.error || event.reason}.`;
+    if (event.kind === "consent" && event.decision === "declined") return `Nothing was sent to ${AssistantMount.label(event.peerOrigin)}.`;
+    if (/did not finish within the 90 seconds/i.test(said)) return "The assistant ran out of time. If a dome's window was open, look at that dome's own page: the time may be held there.";
+    if (event.phase !== "end" && event.kind !== "tool_result") return null;
+    if (/action not started/i.test(said)) return /hold|window/i.test(`${event.tool || ""} ${event.name || ""} ${said}`) ? "The dome's window was not opened. Nothing was held." : "You declined, so nothing was changed.";
+    if (/outcome unknown|"status":\s*"unknown"/i.test(said)) {
+      return /hold/i.test(`${event.tool || ""} ${event.name || ""} ${said}`)
+        ? "The hold window closed before it finished. The outcome is unknown. Check the dome's own page before you try again."
+        : "One action did not report back. The outcome is unknown. Check the page before you try again.";
+    }
+    if (event.status === "error" && (event.kind === "remote_fetch" || event.kind === "remote_call")) {
+      return `${AssistantMount.label(event.peerOrigin)} could not be reached: ${event.error}. Answers from the other domes still count.`;
+    }
+    return null;
+  }
+
+  static notice(event) {
+    const list = document.querySelector("#assistant-notices");
+    if (!list) return;
+    // A new message starts with a clean list.
+    if (event.kind === "run" && event.phase === "start") return list.replaceChildren();
+    const text = AssistantMount.problemIn(event);
+    if (!text || [...list.children].some((item) => item.textContent === text)) return;
+    const item = document.createElement("li");
+    item.textContent = text;
+    list.append(item);
+  }
+
+  /* ---------- confirmation and consent ---------- */
+
+  /** Ask before an action runs. This page's own get its dialog. A partner's get the runtime's. */
+  static async review(items) {
+    const pageOrigin = new URL(document.URL).origin;
+    const isOurs = (item) => item.origin === pageOrigin && Object.hasOwn(AssistantMount.DIALOGS, item.action);
+    // A form that bundles one of our actions with others would skip its dialog, so nothing runs.
+    const bundled = items.length > 1 && items.find(isOurs);
+    if (bundled) throw new Error(`Nothing ran. "${AssistantMount.DIALOGS[bundled.action].confirm}" needs its own confirmation, so ask the assistant to do that on its own.`);
+    let confirmed;
+    if (items.length === 1 && isOurs(items[0])) {
+      const content = await AssistantMount.dialogContent(items[0]);
+      // A dialog would offer a button that cannot work. The agent gets the reason instead.
+      if (content.refusal) throw new Error(content.refusal);
+      confirmed = await new Promise((resolve) => AssistantMount.openDialog(content, resolve));
+    } else {
+      confirmed = await AssistantMount.defaultReview(items);
+    }
+    AssistantMount.keepFocusInChat();
+    return confirmed;
+  }
+
+  /** The runtime's consent card, named for screen readers and focused while it waits. */
+  static async consent(info) {
+    // Name the dome from this page's own list, not from what the partner calls itself.
+    const answer = AssistantMount.defaultConsent({ ...info, peerLabel: AssistantMount.label(info.peerOrigin, info.peerLabel) });
+    AssistantMount.focusConsentCard();
+    const decision = await answer;
+    AssistantMount.keepFocusInChat();
+    return decision;
+  }
+
+  static focusConsentCard() {
+    const card = [...document.querySelectorAll("#ns-msgs .ns-consent")].at(-1);
+    const title = card?.querySelector(".ns-consent-title");
+    if (!title) return;
+    card.setAttribute("role", "group");
+    card.setAttribute("aria-label", title.textContent);
+    // A visitor typing in one of the page's own forms keeps focus.
+    const active = document.activeElement;
+    if (active && active !== document.body && !active.closest("#agent-app")) return;
+    // Enter cannot activate a title, so a stray Enter answers nothing.
+    title.tabIndex = -1;
+    title.focus();
+  }
+
+  static async dialogContent(item) {
+    let details = {};
+    try {
+      details = (await AssistantMount.reviewDetails(item.action, item.arguments)) || {};
+    } catch (error) {
+      // The dialog then opens the exact call, and the visitor decides.
+      console.error("Could not add details to the confirmation dialog", error);
+    }
+    return {
+      ...AssistantMount.DIALOGS[item.action],
+      details,
+      refusal: details.refusal,
+      exact: `${item.action} on ${item.origin} (${item.effect})\n${JSON.stringify(item.arguments, null, 2)}`,
+    };
+  }
+
+  /** Readable details of the plan, or {refusal} when the planner would refuse it. */
+  static async reviewDetails(action, args) {
+    if (action !== "use_plan") return {};
+    const check = api.checkPlan(args);
+    if (!check.ok) return { refusal: check.reason };
+    const { transit, handover } = check;
+    return {
+      Planet: transit.planet,
+      Night: spell(transit.window.start),
+      Window: `${clock(transit.window.start)} to ${clock(transit.window.end)} UTC`,
+      "Who observes": handover.legs.map((l) => `${l.observer === "home" ? "You" : api.observerLabel(l.observer)}, ${clock(l.start)} to ${clock(l.end)}`).join("; "),
+      Covered: `${Math.round(handover.coveragePct)}%`,
+    };
+  }
+
+  /** A question, a plain sentence, the details, the exact call, and two buttons. */
+  static openDialog(content, resolve) {
+    const add = (parent, tag, text) => {
+      const node = document.createElement(tag);
+      if (text !== undefined) node.textContent = text;
+      parent.append(node);
+      return node;
+    };
+    const dialog = document.createElement("dialog");
+    dialog.className = "assistant-review";
+    dialog.setAttribute("aria-labelledby", "assistant-review-title");
+    const heading = add(dialog, "h2", content.title);
+    heading.id = "assistant-review-title";
+    // Start on the heading, which Enter cannot activate, so a stray Enter confirms nothing.
+    heading.tabIndex = -1;
+    heading.autofocus = true;
+    add(dialog, "p", content.sentence);
+    const entries = Object.entries(content.details);
+    if (entries.length) {
+      const list = add(dialog, "dl");
+      for (const [label, value] of entries) {
+        add(list, "dt", label);
+        add(list, "dd", String(value));
+      }
+    }
+    const exact = add(dialog, "details");
+    exact.open = !entries.length;
+    add(exact, "summary", "Technical details");
+    add(exact, "pre", content.exact);
+    add(dialog, "button", content.confirm).addEventListener("click", () => dialog.close("confirm"));
+    const decline = add(dialog, "button", content.decline);
+    decline.className = "assistant-decline";
+    decline.addEventListener("click", () => dialog.close("decline"));
+    // Escape also closes the dialog, without "confirm".
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      resolve(dialog.returnValue === "confirm");
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
+  /** Put focus back in the chat when a dialog or a consent card left it on the page body. */
+  static keepFocusInChat() {
+    if (document.activeElement === document.body || document.activeElement === null) {
+      document.querySelector("#ns-input")?.focus();
+    }
+  }
+}
+
+// Boot only in a browser. Node tests import this file to check the dialog's words.
+if (typeof window !== "undefined") await AssistantMount.start();

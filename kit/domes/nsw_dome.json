@@ -1,0 +1,15 @@
+{
+  "network": "nsw_dome",
+  "label": "New South Wales Dome",
+  "demo": true,
+  "area": "New South Wales, Australia",
+  "latDeg": -31.3,
+  "lonDeg": 149.1,
+  "minAltDeg": 25,
+  "maxSunAltDeg": -12,
+  "apertureCm": 30,
+  "faintestVmag": 12.5,
+  "minDepthPct": 0.6,
+  "closedNights": ["2027-01-13", "2027-01-26"],
+  "holdCallers": ["https://still-dark.pages.dev"]
+}
