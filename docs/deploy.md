@@ -49,20 +49,20 @@ If PowerShell says that running scripts is disabled, type `npx.cmd` instead of `
 Create the four projects, then deploy each folder to production:
 
 ```powershell
-npx wrangler@4 pages project create still-dark --production-branch main
+npx wrangler@4 pages project create still-dark --production-branch main --force
 npx wrangler@4 pages deploy dist\still_dark --project-name still-dark --branch main
 
-npx wrangler@4 pages project create tenerife-dome --production-branch main
+npx wrangler@4 pages project create tenerife-dome --production-branch main --force
 npx wrangler@4 pages deploy dist\tenerife_dome --project-name tenerife-dome --branch main
 
-npx wrangler@4 pages project create nsw-dome --production-branch main
+npx wrangler@4 pages project create nsw-dome --production-branch main --force
 npx wrangler@4 pages deploy dist\nsw_dome --project-name nsw-dome --branch main
 
-npx wrangler@4 pages project create atacama-dome --production-branch main
+npx wrangler@4 pages project create atacama-dome --production-branch main --force
 npx wrangler@4 pages deploy dist\atacama_dome --project-name atacama-dome --branch main
 ```
 
-`--branch main` makes each deployment the production one. Run the `project create` line only once per project. If a project already exists, Wrangler reports that, and you can go straight to the `deploy` line.
+`--force` makes a Pages project. Without it, recent versions of Wrangler try to use Cloudflare Workers instead, and stop with an error. `--branch main` makes each deployment the production one. Run the `project create` line only once per project. If a project already exists, Wrangler reports that, and you can go straight to the `deploy` line.
 
 ## If an address is taken
 
