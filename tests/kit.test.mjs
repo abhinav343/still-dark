@@ -105,6 +105,19 @@ test("a hostile label never reaches a page as markup", async () => {
   }
 });
 
+test("the page names every script it and the assistant load, once, and each one exists", async () => {
+  const outDir = path.join(temp, "preload");
+  await makeDome({ config: CONFIG, outDir });
+  const html = await readFile(path.join(outDir, "index.html"), "utf8");
+  const listed = [...html.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map((m) => m[1]);
+  assert.equal(new Set(listed).size, listed.length, "a script is listed twice");
+  for (const file of listed) assert.ok((await readFile(path.join(outDir, file), "utf8")).length, file);
+  for (const file of ["dome-page.js", "site.js", "sky/bodies.js", "runtime/index.js", "runtime/llm.js", "runtime/provider-http-error.js", "site-actions.js", "action-specs.js"]) {
+    assert.ok(listed.includes(file), `${file} is not listed`);
+  }
+  assert.ok(html.indexOf("modulepreload") < html.indexOf('<script type="module"'));
+});
+
 test("an allowed label with & and ' is escaped in HTML and keeps the code valid", async () => {
   const outDir = path.join(temp, "quotes");
   const label = "O'Neill & Sons Dome";

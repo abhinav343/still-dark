@@ -15,7 +15,7 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 
 async function sourceKey() {
   const hash = createHash("sha256").update(ROOT);
-  for (const top of ["src", "kit", "scripts/build.mjs", "scripts/headers.mjs", "config", "vendor/agentic-web/skills"]) {
+  for (const top of ["src", "kit", "scripts/build.mjs", "scripts/headers.mjs", "scripts/preload.mjs", "config", "vendor/agentic-web/skills"]) {
     const full = path.join(ROOT, top);
     const files = (await stat(full)).isFile() ? [full]
       : (await readdir(full, { recursive: true, withFileTypes: true })).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name)).sort();

@@ -5,6 +5,7 @@ import { cp, mkdir, readFile, readdir, rename, writeFile } from "node:fs/promise
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { headersFor } from "../scripts/headers.mjs";
+import { preloadScripts } from "../scripts/preload.mjs";
 import { parseDate } from "../src/sky/index.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -135,6 +136,7 @@ export async function makeDome({ config, outDir }) {
   await rename(path.join(out, "dome.hocon"), path.join(out, `${dome.network}.hocon`));
   await fillTokens(out, dome);
   await writeFile(path.join(out, "dome.json"), `${JSON.stringify(dome, null, 2)}\n`);
+  await preloadScripts(out);
   await writeFile(path.join(out, "_headers"), headersFor({ network: dome.network, sharesActions: true }));
   const log = await buildNetwork(out, dome.network);
   await checkAgentNames(out, dome.network);
