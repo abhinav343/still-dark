@@ -16,7 +16,7 @@ const parse = (text) => { try { return JSON.parse(text); } catch { return null; 
 const sites = await serveAll();
 const [planner] = sites.map((s) => s.origin);
 const chrome = await Chrome.start();
-const sent = [];
+const sent = [], routed = [], routedKeys = new Set();
 let model = null;
 chrome.log = (request) => sent.push(request);
 chrome.handlers.push(
@@ -36,6 +36,14 @@ chrome.handlers.push(
       : { content: text };
     const chunk = { id: "x", object: "chat.completion.chunk", model: "scripted", choices: [{ index: 0, delta, finish_reason: calls.length ? "tool_calls" : "stop" }] };
     return { headers: { "Content-Type": "text/event-stream" }, body: `data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n` };
+  },
+  // OpenRouter's usual free model is always busy here.
+  ({ url, method, postData, headers }) => {
+    if (!url.startsWith("https://openrouter.ai/")) return null;
+    if (method !== "POST") return { status: method === "OPTIONS" ? 204 : 404 };
+    routed.push(JSON.parse(postData).model);
+    routedKeys.add(headers.Authorization || headers.authorization);
+    return { status: 429, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ error: { message: "Provider returned error", code: 429 } }) };
   },
   // Nothing else may leave this computer.
   ({ url }) => (/^(https?:\/\/(localhost|127\.0\.0\.1)[:/]|blob:|data:|about:)/.test(url) ? null : { status: 403 }),
@@ -167,6 +175,43 @@ try {
   const errors = [...chrome.pages.values()].flatMap((p) => p.errors).filter((e) => !/api\.otari\.ai|favicon\.ico/.test(e));
   assert.deepEqual(errors, [], "errors in the browser console");
   step("no errors in the console and nothing blocked by the security policy");
+
+  /* ---------- a busy free model ---------- */
+  // The dome's tab is in front, and Chrome slows the pages behind it.
+  await page.send("Page.bringToFront");
+  await page.eval(`(() => { document.querySelector('.settings-drawer').open = true;
+    const set = (id, value) => { const e = document.querySelector(id); e.value = value; for (const t of ['input', 'change']) e.dispatchEvent(new Event(t, { bubbles: true })); };
+    set('#ns-key', 'sk-or-v1-FAKEFAKEFAKE'); set('#ns-router', 'https://openrouter.ai/api/v1'); set('#ns-model', 'google/gemma-4-31b-it:free'); window.before = true; document.querySelector('#ns-apply').click(); })()`);
+  const again = "!window.before && document.querySelector('#ns-input') && window.__nsweb && !document.querySelector('#agent-app').classList.contains('needs-key')";
+  await page.until(again, "the page with OpenRouter");
+  await page.type("#ns-input", "Which transits need a partner?");
+  await page.click("#ns-send");
+  await page.until("document.querySelector('#assistant-notices button')", "the offer of another free model");
+  assert.match(await page.eval("document.querySelector('#assistant-notices').innerText"), /NVIDIA logs what is sent there/);
+  assert.ok(routed.length && routed.every((m) => m === "google/gemma-4-31b-it:free"), "another model was used before anyone agreed");
+  await page.until("(() => { const r = document.querySelector('#assistant-notices button').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()", "the offer to be in view");
+  await shot(page, "9-busy-model");
+  routed.length = 0;
+  await page.eval("window.before = true");
+  await page.click("#assistant-notices button");
+  await page.until(again, "the page with the other model");
+  assert.match(await page.eval("document.querySelector('#assistant-status').innerText"), /uses NVIDIA's free model/);
+  await page.type("#ns-input", "Which transits need a partner?");
+  await page.click("#ns-send");
+  await page.until("document.querySelector('#assistant-notices').innerText.includes('busy too')", "advice to wait");
+  assert.ok(routed.length && routed.every((m) => m === "nvidia/nemotron-3.5-super-vl:free"), `asked ${routed}`);
+  assert.equal(await page.eval("document.querySelectorAll('#assistant-notices button').length"), 0);
+  // An answer that is only a form is still an answer.
+  const turn = (form) => page.eval(`(() => { const { trace } = window.__nsweb, id = trace.start('run', {}); trace.note('agent_result', { text: '', presentation: ${form} }); trace.end(id, { answerPreview: '' }); return document.querySelector('#assistant-notices').innerText; })()`);
+  assert.equal(await turn("{ type: 'form' }"), "");
+  assert.match(await turn("undefined"), /sent no answer/);
+  // The runtime cuts a long question at 140 characters. The visitor must see all of it.
+  const long = `Can you observe ${"this star ".repeat(20)}until dawn?`;
+  await page.eval(`void window.__nsweb.engine.onConsent({ peerOrigin: 'localhost:8402', peerLabel: 'x', requestText: ${JSON.stringify(long)} })`);
+  assert.ok((await page.eval("[...document.querySelectorAll('.ns-consent-req')].at(-1).innerText")).includes(long), "the consent card hides part of the question");
+  await page.click("#ns-msgs [data-d=decline]");
+  assert.deepEqual([...routedKeys], ["Bearer sk-or-v1-FAKEFAKEFAKE"], "the visitor's key was not kept");
+  step("a busy free model led to an offer, and the other model was used only after a click");
 } catch (error) {
   failed = error;
   for (const [i, p] of [...chrome.pages.values()].filter((x) => x.isWindow).entries()) if (folder) await p.shot(path.join(folder, `failed-${i}.png`)).catch(() => {});

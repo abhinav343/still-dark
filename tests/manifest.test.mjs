@@ -237,6 +237,36 @@ test("a partner network with a duplicate agent name is refused", async () => {
   await assert.rejects(bad._compile(), /same name/);
 });
 
+test("a busy free model leads to an offer that says what NVIDIA keeps", async () => {
+  const { AssistantMount } = await import(pathToFileURL(siteFile("local", PLANNER, "site.js")).href);
+  const { ProviderHttpError } = await import(pathToFileURL(siteFile("local", PLANNER, "runtime/provider-http-error.js")).href);
+  const { OpenRouterConnect } = await import(pathToFileURL(siteFile("local", PLANNER, "runtime/openrouter-connect.js")).href);
+  const failed = (status, message, base = OpenRouterConnect.ROUTER) => ({ kind: "run", phase: "end", status: "error", error: ProviderHttpError.fromReply(status, JSON.stringify({ error: { message } }), base).message });
+  const usual = OpenRouterConnect.MODEL, busy = failed(429, "Provider returned error");
+  const advice = AssistantMount.busyAdvice(busy, usual);
+  assert.equal(advice.offer, true);
+  assert.match(advice.text, /NVIDIA logs what is sent there, including this page's results/);
+  assert.equal(AssistantMount.busyAdvice({ ...busy, kind: "remote_call" }, usual).offer, true, "a dome's own model call can be turned away");
+  assert.equal(AssistantMount.busyAdvice(failed(503, "x"), usual).offer, true);
+  // The spare model shares the daily allowance, so it is not offered then, nor when it is the busy one.
+  const spent = AssistantMount.busyAdvice(failed(429, "Rate limit exceeded: free-models-per-day."), usual);
+  assert.equal(spent.offer, false);
+  assert.match(spent.text, /used up/);
+  const fast = AssistantMount.busyAdvice(failed(429, "Rate limit exceeded: free-models-per-min."), usual);
+  assert.equal(fast.offer, false, "a limit on every free model must not send anyone to another one");
+  assert.match(fast.text, /per minute/);
+  assert.match(AssistantMount.busyAdvice(failed(404, "No endpoints found"), AssistantMount.SPARE.model).text, /privacy settings/);
+  assert.equal(AssistantMount.busyAdvice(failed(404, "x"), usual), null);
+  assert.match(AssistantMount.problemIn({ kind: "run", phase: "end", answerPreview: "" }), /sent no answer/);
+  assert.equal(AssistantMount.problemIn({ kind: "run", phase: "end", answerPreview: "Hello" }), null);
+  assert.equal(AssistantMount.busyAdvice(busy, AssistantMount.SPARE.model).offer, false);
+  // Someone who pays for a model, or uses another provider, is not sent to a free one.
+  assert.equal(AssistantMount.busyAdvice(busy, "z-ai/glm-5.3"), null);
+  assert.equal(AssistantMount.busyAdvice(failed(429, "x", "https://api.otari.ai/v1"), usual), null);
+  assert.equal(AssistantMount.busyAdvice(failed(401, "x"), usual), null);
+  assert.ok(AssistantMount.SPARE.model.endsWith(":free"));
+});
+
 test("the build refuses a manifest whose front_man is not the front agent", async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "still-dark-bad-"));
   try {

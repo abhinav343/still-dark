@@ -32,7 +32,7 @@ flowchart TD
     Night -->|model calls, visitor's key| Router[Model router]
 ```
 
-The visitor's browser runs the planner's two agents. The front agent talks to the visitor and finds transits. The second agent asks partners about one time window. Before any question goes to a partner, the visitor sees a consent card with the question in full. Each partner runs on its own web address and answers through a small bridge on that address.
+The visitor's browser runs the planner's two agents. The front agent talks to the visitor and finds transits. The second agent asks partners about one time window. Before a question goes to a partner, the visitor sees a consent card with the question in full. In the chat they can pick "Always allow" for one partner. Later questions to it then go without a card, until the page is loaded again. Each partner runs on its own web address and answers through a small bridge on that address.
 
 The model router gets the visitor's key, and only the router the visitor chose. The partners never get the key, and they never get the visitor's home location. The visitor's own agents do not get the coordinates either, but they see when each star is visible from home, and that hints at roughly where it is. The planner checks each partner's answer against its own copy of the partner's location, so a wrong claim is marked and left out.
 

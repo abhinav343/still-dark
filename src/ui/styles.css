@@ -229,6 +229,7 @@ tbody td { font-weight: 600; font-variant-numeric: tabular-nums; }
 .assistant-intro .small { margin-top: 10px; }
 .assistant-status { margin-top: 14px; font-weight: 800; border-left: 14px solid var(--cyan); padding: 4px 0 4px 14px; }
 .assistant-notices li { margin-top: 10px; font-weight: 700; border-left: 14px solid var(--vermilion); padding: 4px 0 4px 14px; }
+.assistant-notices .btn { display: block; margin-top: 12px; }
 
 .agents { display: grid; grid-template-columns: minmax(0, 5fr) auto minmax(0, 6fr); margin: 32px 0 40px; border: 3px solid var(--ink); }
 .agents p { font-weight: 700; }

@@ -20,6 +20,14 @@ export class AssistantMount {
 
   static NO_KEY = "The planner above works without a key. The chat needs one. Open \"AI model settings and key\" below to add yours.";
 
+  /** Offered when OpenRouter's usual free model is busy. NVIDIA keeps what is typed there, so the visitor decides. */
+  static SPARE = {
+    model: "nvidia/nemotron-3.5-super-vl:free",
+    offer: "OpenRouter's free model is busy. You can wait a minute and send your message again, or use NVIDIA's free model. NVIDIA logs what is sent there, including this page's results, and may use it to improve its products, so leave out personal details. The page loads again and keeps that model until you change it in the settings below.",
+    button: "Use NVIDIA's free model",
+    inUse: "The assistant is connected to this page and uses NVIDIA's free model, which logs what is sent to it. To change it, open \"AI model settings and key\" below.",
+  };
+
   /** Boot the runtime and say how it went. Returns the engine, or null. */
   static async start() {
     const status = document.querySelector("#assistant-status");
@@ -42,12 +50,13 @@ export class AssistantMount {
       const input = document.querySelector("#ns-input");
       input?.setAttribute("aria-label", "Message to the assistant");
       if (input) input.placeholder = "Ask about a night, a planet or a handover";
+      document.querySelector("#ns-newchat")?.addEventListener("click", () => document.querySelector("#assistant-notices").replaceChildren());
       const needsKey = AssistantMount.needsKey(engine);
       // The runtime opens its settings when there is no key. Here they stay a closed drawer,
       // because the planner needs none.
       const drawer = document.querySelector(".settings-drawer");
       if (drawer) drawer.open = false;
-      status.textContent = needsKey ? AssistantMount.NO_KEY : "The assistant is connected to this page.";
+      status.textContent = needsKey ? AssistantMount.NO_KEY : engine.modelOverride === AssistantMount.SPARE.model ? AssistantMount.SPARE.inUse : "The assistant is connected to this page.";
       // A chat that cannot answer yet stays small.
       document.querySelector("#agent-app").classList.toggle("needs-key", needsKey);
       AssistantMount.greet(needsKey);
@@ -103,6 +112,8 @@ export class AssistantMount {
     if (event.kind === "consent" && event.decision === "declined") return `Nothing was sent to ${AssistantMount.label(event.peerOrigin)}.`;
     if (/did not finish within the 90 seconds/i.test(said)) return "The assistant ran out of time. If a dome's window was open, look at that dome's own page: the time may be held there.";
     if (event.phase !== "end" && event.kind !== "tool_result") return null;
+    // Some providers report a problem inside a normal reply, which the runtime reads as an empty answer.
+    if (event.kind === "run" && event.status !== "error" && event.answerPreview === "" && !AssistantMount.answeredWithForm()) return "The AI provider sent no answer. Send your message again.";
     if (/action not started/i.test(said)) return /hold|window/i.test(`${event.tool || ""} ${event.name || ""} ${said}`) ? "The dome's window was not opened. Nothing was held." : "You declined, so nothing was changed.";
     if (/outcome unknown|"status":\s*"unknown"/i.test(said)) {
       return /hold/i.test(`${event.tool || ""} ${event.name || ""} ${said}`)
@@ -115,15 +126,57 @@ export class AssistantMount {
     return null;
   }
 
+  /** True when the last answer is a form to fill in, which comes without any text. */
+  static answeredWithForm() {
+    return Boolean(AssistantMount.engine?.trace.events.findLast((event) => event.kind === "agent_result")?.presentation);
+  }
+
+  /** What to do when OpenRouter turned a message away, or null. `offer` is true when the spare model could help. */
+  static busyAdvice(event, model = "") {
+    // A dome's agent uses the same model, so its call can be turned away too.
+    if (event.status !== "error" || (event.kind !== "run" && event.kind !== "remote_call")) return null;
+    const said = event.error || "", spare = model === AssistantMount.SPARE.model;
+    if (spare && /openrouter\.ai refused the request \(HTTP 404\)/i.test(said)) {
+      return { text: "OpenRouter would not send this to NVIDIA's free model. The privacy settings of your OpenRouter account may not allow it. You can choose another model in \"AI model settings and key\" below.", offer: false };
+    }
+    if (!/openrouter\.ai (has reached its limit|is busy)/i.test(said)) return null;
+    // These limits count the visitor's requests to every free model, so another one would not help.
+    if (/per[- ]day|daily/i.test(said)) return { text: "Your free OpenRouter requests for today are used up. They start again at 00:00 UTC. The planner above still works.", offer: false };
+    if (/per[- ]min/i.test(said)) return { text: "You have reached OpenRouter's limit on free requests per minute. Wait a minute, then send your message again.", offer: false };
+    if (spare) return { text: "This free model is busy too. Wait a minute, then send your message again. The planner above still works.", offer: false };
+    return model.endsWith(":free") ? { text: AssistantMount.SPARE.offer, offer: true } : null;
+  }
+
+  /** Save the spare model with the visitor's own key, through the runtime's settings. The page then loads again. */
+  static useSpare({ currentTarget: button }) {
+    const field = document.querySelector("#ns-model");
+    field.value = AssistantMount.SPARE.model;
+    for (const type of ["input", "change"]) field.dispatchEvent(new Event(type, { bubbles: true }));
+    document.querySelector("#ns-apply").click();
+    // The runtime checks the model first, which can take a while or fail.
+    Object.assign(button, { disabled: true, textContent: "Switching..." });
+    setTimeout(() => Object.assign(button, { disabled: false, textContent: AssistantMount.SPARE.button }), 6000);
+  }
+
   static notice(event) {
     const list = document.querySelector("#assistant-notices");
     if (!list) return;
     // A new message starts with a clean list.
     if (event.kind === "run" && event.phase === "start") return list.replaceChildren();
-    const text = AssistantMount.problemIn(event);
-    if (!text || [...list.children].some((item) => item.textContent === text)) return;
+    const busy = AssistantMount.busyAdvice(event, AssistantMount.engine?.modelOverride);
+    const text = busy?.text || AssistantMount.problemIn(event);
+    // The chat sits below this list, so an offer could be missed. While the agents still work, the chat
+    // stays in view. At the end this waits for the chat's own message, which may scroll too.
+    if (event.kind === "run" && event.phase === "end") setTimeout(() => list.querySelector("button")?.scrollIntoView({ block: "center", behavior: "instant" }), 100);
+    const known = [...list.children].find((item) => item.dataset.text === text);
+    if (!text || known) return;
     const item = document.createElement("li");
-    item.textContent = text;
+    item.dataset.text = item.textContent = text;
+    if (busy?.offer) {
+      const button = document.createElement("button");
+      Object.assign(button, { type: "button", className: "btn btn-small", textContent: AssistantMount.SPARE.button, onclick: AssistantMount.useSpare });
+      item.append(button);
+    }
     list.append(item);
   }
 
@@ -153,6 +206,9 @@ export class AssistantMount {
   static async consent(info) {
     // Name the dome from this page's own list, not from what the partner calls itself.
     const answer = AssistantMount.defaultConsent({ ...info, peerLabel: AssistantMount.label(info.peerOrigin, info.peerLabel) });
+    // The runtime's card stops at 140 characters. The visitor should see all of what will be sent.
+    const question = [...document.querySelectorAll("#ns-msgs .ns-consent-req")].at(-1);
+    if (question && info.requestText) question.textContent = `\u201c${info.requestText}\u201d`;
     AssistantMount.focusConsentCard();
     const decision = await answer;
     AssistantMount.keepFocusInChat();

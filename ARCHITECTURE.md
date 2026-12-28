@@ -241,7 +241,7 @@ Weather is Open-Meteo's hourly cloud cover (no key, browser access allowed, 16-d
 
 ## 8. Privacy and security
 
-- **Home location** can be someone's house. The coordinates and the place's name stay in `localStorage` and in site code. Partners get neither, and nothing that hints at them. The visitor's agents, and so their model provider, get the times each star is visible from home. A rough position can be worked out from enough of those, and the page says so. The planner fetches home weather with coordinates rounded to 0.1°.
+- **Home location** can be someone's house. The coordinates and the place's name stay in `localStorage` and in site code. Partners get neither. The page's own buttons ask about the whole transit window, which gives nothing away. The assistant may ask only about the part home cannot see, so that question can hint at when dawn comes at home, and the consent card shows it in full, unless the visitor chose "Always allow" for that partner. The visitor's agents, and so their model provider, get the times each star is visible from home. A rough position can be worked out from enough of those, and the page says so. The planner fetches home weather with coordinates rounded to 0.1°.
 - **The key** is handled only by the reference runtime. Our code never reads it.
 - **CSP** on every page: own scripts only, no inline script, Trusted Types for the runtime's own policy only, `connect-src` limited to self, the supported model routers, Open-Meteo and the partner origins; `frame-src` limited to the partner origins. `bridge/` may be framed by any site.
 - **CORS:** `Access-Control-Allow-Origin: *` on the public agent files. Cloudflare Pages adds it to every file, which is harmless here because every file is public.

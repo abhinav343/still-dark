@@ -72,12 +72,16 @@ export class Chrome {
   send(method, params = {}, sessionId) {
     const id = ++this.next;
     return new Promise((resolve, reject) => {
-      this.waiting.set(id, { resolve, reject });
+      // Without a limit, one lost answer would stop the whole run without a word.
+      const late = setTimeout(() => { this.waiting.delete(id); reject(new Error(`Chrome did not answer ${method} in 60 s`)); }, 60000);
+      const settle = (done) => (value) => { clearTimeout(late); done(value); };
+      this.waiting.set(id, { resolve: settle(resolve), reject: settle(reject) });
       this.socket.send(JSON.stringify({ id, method, params, sessionId }));
     });
   }
   receive({ id, result, error, method, params, sessionId }) {
     if (id) {
+      if (!this.waiting.has(id)) return;
       const { resolve, reject } = this.waiting.get(id);
       this.waiting.delete(id);
       return error ? reject(new Error(error.message)) : resolve(result);
