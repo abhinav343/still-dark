@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { serveAll, serveSite } from "../../scripts/serve.mjs";
 import { unzip } from "../helpers/unzip.mjs";
+import { sunAltitude } from "../../src/sky/index.js";
 import { Chrome, sleep } from "./chrome.mjs";
 
 const folder = process.argv[2];
@@ -19,7 +20,7 @@ const sites = await serveAll();
 const [planner] = sites.map((s) => s.origin);
 const chrome = await Chrome.start();
 const sent = [], routed = [], routedKeys = new Set();
-let model = null;
+let model = null, holovesselDown = true;
 chrome.log = (request) => sent.push(request);
 chrome.handlers.push(
   // A fixed forecast, so the run does not depend on the weather service.
@@ -46,6 +47,16 @@ chrome.handlers.push(
     routed.push(JSON.parse(postData).model);
     routedKeys.add(headers.Authorization || headers.authorization);
     return { status: 429, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ error: { message: "Provider returned error", code: 429 } }) };
+  },
+  // A stand-in for Holovessel, so the run does not depend on another team's site.
+  ({ url, method, postData }) => {
+    if (url !== "https://aphrogenes.com/holovessel/mcp") return null;
+    if (method === "OPTIONS") return { status: 204, headers: { "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "content-type, accept, mcp-protocol-version, mcp-session-id" } };
+    const { id, method: call, params } = JSON.parse(postData);
+    if (holovesselDown) return { status: 503 };
+    if (id === undefined) return { status: 202 };
+    const sky = { ok: true, sun: { altitude: call === "tools/call" ? Number((sunAltitude(Date.parse(params.arguments.time), params.arguments.latitude, params.arguments.longitude) + 0.5).toFixed(1)) : 0 }, moon: { altitude: 12.3, illuminated: 40 } };
+    return { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jsonrpc: "2.0", id, result: call === "tools/call" ? { content: [{ type: "text", text: JSON.stringify(sky) }] } : { protocolVersion: "2025-06-18", capabilities: {} } }) };
   },
   // Nothing else may leave this computer.
   ({ url }) => (/^(https?:\/\/(localhost|127\.0\.0\.1)[:/]|blob:|data:|about:)/.test(url) ? null : { status: 403 }),
@@ -80,6 +91,20 @@ try {
   for (let i = 0; i < 3; i += 1) await page.click("#ask-list button", "Ask");
   await page.until("document.querySelectorAll('#ask-list .is-answered').length === 3", "three answers", 60000);
   step("three domes answered after consent, and none was contacted before");
+
+  const asked = () => sent.filter((r) => r.url.startsWith("https://aphrogenes.com") && r.method === "POST").length;
+  await page.click("[data-key=look]");
+  await page.click("[data-key=look-no]");
+  await page.click("[data-key=look]");
+  await page.until("document.querySelector('.look blockquote')", "the question for Holovessel");
+  assert.equal(asked(), 0, "Holovessel was contacted before anyone agreed");
+  await page.click("[data-key=look-ask]");
+  await page.until("document.querySelector('.look.is-done')?.innerText.includes('could not be reached')", "the note that Holovessel is down");
+  holovesselDown = false;
+  await page.click("[data-key=look]", "Try again");
+  await page.until("/They agree/.test(document.querySelector('.look.is-done')?.innerText)", "Holovessel's answer");
+  await shot(page, "2b-second-opinion", true);
+  step("a second opinion came after consent, and the plan stood without it while that site was down");
 
   await page.click("#plan-body button", "Use this plan");
   await page.until("document.body.classList.contains('has-plan')", "the plan");
@@ -126,11 +151,14 @@ try {
   await page.eval("import('./planner/api.js').then((m) => m.clearPlan())");
   const id = await page.eval("import('./planner/store.js').then((m) => m.store.getState().selected.transitId)");
   const question = await page.eval("import('./planner/store.js').then(async (m) => (await import('./planner/api.js')).partnerQuestion(m.store.getState().selected.transitId))");
-  let hold = false;
+  let hold = false, secondOpinion = "";
   model = ({ messages, tools = [] }) => {
     const names = tools.map((t) => t.function?.name);
     const results = messages.slice(messages.findLastIndex((m) => m.role === "user")).filter((m) => m.role === "tool").map((m) => String(m.content));
     const last = parse(results.at(-1));
+    if (secondOpinion && names.includes("handover_desk")) {
+      return results.length ? { text: last?.result?.results?.every((r) => r.agrees) ? "Holovessel agrees." : results.at(-1) } : { calls: [["website_second_opinion", { handoverId: secondOpinion }]] };
+    }
     if (names.includes("handover_desk")) {
       if (!results.length) return { calls: [["handover_desk", { request: `${hold ? "Hold time" : "Handover"} for ${id}` }]] };
       const handoverId = results.join(" ").match(/h-[0-9a-z]{7}/)?.[0];
@@ -172,6 +200,18 @@ try {
   await shot(page, "6-chat-done");
   step("the chat asked three domes, joined the answers and set the plan after its dialog");
 
+  const before2 = asked();
+  secondOpinion = await page.eval("import('./planner/store.js').then((m) => m.store.getState().plan.handover.handoverId)");
+  await page.type("#ns-input", "Double-check that it is dark there.");
+  await page.click("#ns-send");
+  await page.until("document.querySelector('dialog.assistant-review[open]')?.innerText.includes('How high are the Sun')", "the dialog with the questions");
+  assert.equal(asked(), before2);
+  await shot(page, "6b-chat-second-opinion");
+  await page.click("dialog.assistant-review button", "Ask");
+  await page.until("[...document.querySelectorAll('#ns-msgs .ns-msg.bot')].at(-1).innerText.includes('Holovessel agrees')", "the second opinion in the chat");
+  secondOpinion = "";
+  step("the chat got a second opinion after its dialog");
+
   const leg = await page.eval("import('./planner/store.js').then((m) => m.store.getState().plan.handover.legs.find((l) => l.observer !== 'home'))");
   // The time held above is in the way, as it should be. Clear it at the dome for this part.
   const dome = await chrome.open(`${sites.find((s) => s.origin.endsWith({ tenerife_dome: "8402", nsw_dome: "8403", atacama_dome: "8404" }[leg.observer])).origin}/`);
@@ -201,7 +241,7 @@ try {
   const home = sent.filter((r) => /32\.78|78\.96/.test(JSON.stringify([r.url, r.headers, r.postData])));
   assert.deepEqual(home.map((r) => r.url), []);
   step("the key went only to the model router, and the home position went nowhere");
-  const errors = [...chrome.pages.values()].flatMap((p) => p.errors).filter((e) => !/api\.otari\.ai|favicon\.ico/.test(e));
+  const errors = [...chrome.pages.values()].flatMap((p) => p.errors).filter((e) => !/api\.otari\.ai|favicon\.ico|status of 503 .*aphrogenes\.com/.test(e));
   assert.deepEqual(errors, [], "errors in the browser console");
   step("no errors in the console and nothing blocked by the security policy");
 

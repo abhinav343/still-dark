@@ -93,6 +93,7 @@ How to work:
 - Put a handover on the page only when the visitor asks. You need its handoverId from handover_desk. If you no longer have it, ask handover_desk again.
 - To hold time at a dome, ask handover_desk with the transitId, the dome and the times of its leg. A dome can be asked once per message, so hold time in a later message than the one that asked it about the transit.
 - The partner domes marked demo are invented telescopes at real places. Say so when it matters.
+- When the visitor asks for a second opinion, or to double-check that it is dark at the domes, call website_second_opinion with the handoverId. Do not call it otherwise. The browser shows them what would be sent and asks first. Then say for each dome whether Holovessel agrees, and give its link, https://aphrogenes.com/holovessel/.
 - If the night state has no home, another site is asking. Then answer with the transits that the partner domes can cover between them.
 {cruse_rules}
 """,
@@ -101,6 +102,7 @@ How to work:
                 "website_get_night_state",
                 "website_find_transits",
                 "website_get_transit",
+                "website_second_opinion",
                 "website_use_plan"
             ]
         },

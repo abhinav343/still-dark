@@ -28,6 +28,8 @@ Date.now = () => realNow() + shift;
 /** Every request made through fetch: { url, method, headers, body }. */
 export const requests = [];
 export const dead = new Set();
+/** How the stand-in for Holovessel answers sky_now, or null for a site that is down. */
+export const holovessel = { answer: null };
 let model = null;
 
 globalThis.location = { origin: origins[PLANNER] };
@@ -41,6 +43,12 @@ globalThis.fetch = async (input, init = {}) => {
     const day = Date.parse(`${url.searchParams.get("start_date")}T00:00Z`) / 1000;
     const time = Array.from({ length: 48 }, (_, i) => day + i * 3600);
     return Response.json({ hourly: { time, cloud_cover: time.map(() => 30) } });
+  }
+  if (url.href === "https://aphrogenes.com/holovessel/mcp" && holovessel.answer) {
+    const { id, method, params } = JSON.parse(record.body);
+    if (id === undefined) return new Response(null, { status: 202 });
+    const result = method === "tools/call" ? { content: [{ type: "text", text: JSON.stringify(holovessel.answer(params.arguments)) }] } : { protocolVersion: "2025-06-18", capabilities: {} };
+    return Response.json({ jsonrpc: "2.0", id, result });
   }
   const network = Object.keys(origins).find((n) => origins[n] === url.origin);
   if (!network) throw new TypeError(`no network in tests: ${url.href}`);
@@ -83,6 +91,7 @@ export async function openPage(agents, { consent = "allow", confirm = true } = {
   const log = { consents: [], confirms: [], offered: {}, results: {}, partnerCalls: [] };
   requests.length = 0;
   dead.clear();
+  holovessel.answer = null;
   model = async ({ messages, tools = [] }) => {
     const names = tools.map((t) => t.function.name);
     const system = messages[0].content;

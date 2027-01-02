@@ -21,11 +21,11 @@
     "mock": false,
     "byok_router": "https://api.otari.ai/api/v1"
   },
-  "allowed_peers": ["@@origin.tenerife_dome@@", "@@origin.nsw_dome@@", "@@origin.atacama_dome@@"],
+  "allowed_peers": ["@@origin.tenerife_dome@@", "@@origin.nsw_dome@@", "@@origin.atacama_dome@@", "https://aphrogenes.com"],
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "Calls only the partner domes in allowed_peers, each after the visitor agrees, plus page-local actions."
+    "note": "Calls only the partner domes in allowed_peers, and Holovessel at aphrogenes.com for a second opinion on the Sun's height, each after the visitor agrees, plus page-local actions."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
@@ -64,6 +64,6 @@
     "version": 1,
     "module": "./site-actions.js",
     "bridge": "./bridge/action-bridge.html",
-    "agentTools": ["get_night_state", "find_transits", "get_transit", "stitch_handover", "use_plan"]
+    "agentTools": ["get_night_state", "find_transits", "get_transit", "stitch_handover", "second_opinion", "use_plan"]
   }
 }

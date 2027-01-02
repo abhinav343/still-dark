@@ -14,6 +14,7 @@ import { Engine } from "../vendor/agentic-web/skills/agentify-website/runtime/en
 import { AgentNetwork, validateNetwork } from "../vendor/agentic-web/skills/agentify-website/runtime/kernel.js";
 import { ROOT, builtSites, readJson } from "./helpers/build.mjs";
 import { DOMES, PLANNER, SITES } from "./helpers/sites.mjs";
+import { HOLOVESSEL } from "../src/planner/second-look.js";
 
 const run = promisify(execFile);
 const origins = await readJson(ROOT, "config/origins.json");
@@ -145,7 +146,8 @@ for (const env of ["local", "prod"]) {
       const { manifest } = await load(env, site);
       for (const peer of manifest.allowed_peers) {
         assert.ok(page["connect-src"].includes(peer), `connect-src lacks ${peer}`);
-        assert.ok(page["frame-src"].includes(peer), `frame-src lacks ${peer}`);
+        // Holovessel only gets requests. It may not open a frame in the page.
+        assert.equal(page["frame-src"].includes(peer), peer !== HOLOVESSEL.origin, `frame-src and ${peer}`);
       }
       assert.ok(page["connect-src"].includes("https://api.open-meteo.com"));
       assert.ok(!page["connect-src"].includes("*"));
@@ -163,9 +165,9 @@ for (const env of ["local", "prod"]) {
   }
 }
 
-test("prod build names https peers only, the three domes", async () => {
+test("prod build names https peers only, the three domes and Holovessel", async () => {
   const { manifest, network } = await load("prod", PLANNER);
-  assert.deepEqual([...manifest.allowed_peers].sort(), DOMES.map((d) => origins.prod[d]).sort());
+  assert.deepEqual([...manifest.allowed_peers].sort(), [...DOMES.map((d) => origins.prod[d]), HOLOVESSEL.origin].sort());
   const urls = network.tools.flatMap((a) => a.tools || []).filter((r) => /^https?:/.test(r));
   assert.deepEqual([...urls].sort(), DOMES.map((d) => `${origins.prod[d]}/${d}`).sort());
   for (const site of SITES) {
@@ -192,11 +194,13 @@ test("planner manifest and agents are as section 5 sets them", async () => {
   assert.equal(manifest.deployment.browser_mock, false);
   assert.equal(manifest.actions.module, "./site-actions.js");
   assert.equal(manifest.actions.bridge, "./bridge/action-bridge.html");
-  assert.deepEqual([...manifest.actions.agentTools].sort(), ["find_transits", "get_night_state", "get_transit", "stitch_handover", "use_plan"]);
+  assert.deepEqual([...manifest.actions.agentTools].sort(), ["find_transits", "get_night_state", "get_transit", "second_opinion", "stitch_handover", "use_plan"]);
   assert.deepEqual(agentsOf(network).map((a) => a.name), ["night_planner", "handover_desk"]);
   const [front, desk] = agentsOf(network);
-  assert.deepEqual([...front.tools].sort(), ["handover_desk", "website_find_transits", "website_get_night_state", "website_get_transit", "website_use_plan"]);
+  assert.deepEqual([...front.tools].sort(), ["handover_desk", "website_find_transits", "website_get_night_state", "website_get_transit", "website_second_opinion", "website_use_plan"]);
   assert.deepEqual([...desk.tools].sort(), [...DOMES.map((d) => `${origins.local[d]}/${d}`), "website_get_transit", "website_stitch_handover"].sort());
+  // The runtime would offer every tool of an MCP server, so no agent here lists one. The page's own action asks one fixed question.
+  assert.ok(agentsOf(network).every((a) => a.tools.every((ref) => typeof ref === "string" && !ref.includes("/mcp"))));
   for (const agent of agentsOf(network)) {
     const parameters = agent.function.parameters;
     assert.deepEqual(parameters?.required, ["request"], `${agent.name} takes one required string, request`);

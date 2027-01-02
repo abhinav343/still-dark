@@ -37,7 +37,7 @@ export function readAnswer(partner, value) {
 }
 
 /** Settle with `work`, or reject when time runs out or the visitor stops it. */
-function within(work, ms, signal, late) {
+export function within(work, ms, signal, late) {
   return new Promise((resolve, reject) => {
     const stop = () => reject(new Error("The question was stopped."));
     const timer = setTimeout(() => reject(new Error(late)), ms);

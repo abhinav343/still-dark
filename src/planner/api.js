@@ -12,6 +12,7 @@ import { toCalendar } from "./calendar.js";
 import { loadData, loadPartners, loadPlanets } from "./data.js";
 import { partnerQuestionFor } from "./question.js";
 import { describeDetail, eventFromId, findTransits } from "./search.js";
+import { askSky, skyChecks } from "./second-look.js";
 import { clip, fromText, gapsIn, toText } from "./segments.js";
 import { stitch } from "./stitch.js";
 import { store } from "./store.js";
@@ -237,6 +238,21 @@ export function checkPlan({ transitId, handoverId } = {}) {
   }
   if (kept.handover.verdict === "no_help") return refuse("No partner adds anything to that transit, so there is no handover to use.", "handoverId");
   return { ok: true, ...kept };
+}
+
+/** What to ask Holovessel about a handover on this page, or a refusal. See second-look.js. */
+export function checksOf(handoverId) {
+  const { plan } = store.getState();
+  const handover = handovers.get(handoverId)?.handover ?? (plan?.handover.handoverId === handoverId ? plan.handover : null);
+  const checks = handover ? skyChecks(handover, loaded().partners) : [];
+  if (!handover) return refuse("There is no handover with that id on this page. Ask the partners again.", "handoverId");
+  return checks.length ? { ok: true, checks } : refuse("No dome observes in that handover, so there is nothing to check.", "handoverId");
+}
+
+/** Ask Holovessel about a handover. Call it only after the visitor agreed to the questions. */
+export async function secondOpinion(handoverId, options) {
+  const { ok, checks, ...refusal } = checksOf(handoverId);
+  return ok ? { ok, results: await askSky(checks, options) } : { ok, ...refusal };
 }
 
 /** Put a handover on the page as the plan. */

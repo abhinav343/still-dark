@@ -6,6 +6,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { checkAgentNames, domeTemplate, makeDome } from "../kit/make-dome.mjs";
+import { HOLOVESSEL } from "../src/planner/second-look.js";
 import { headersFor } from "./headers.mjs";
 import { preloadScripts } from "./preload.mjs";
 
@@ -50,7 +51,7 @@ async function buildPlanner(origins, domes) {
   await writeFile(path.join(out, "data/partners.json"), `${JSON.stringify(partners, null, 2)}\n`);
   await fillTokens(out, Object.fromEntries(Object.entries(origins).map(([k, v]) => [`origin.${k}`, v])));
   await preloadScripts(out);
-  await writeFile(path.join(out, "_headers"), headersFor({ network: PLANNER, partners: partners.map((p) => p.origin) }));
+  await writeFile(path.join(out, "_headers"), headersFor({ network: PLANNER, partners: partners.map((p) => p.origin), services: [HOLOVESSEL.origin] }));
   const { stdout, stderr } = await run(process.execPath, [path.join(SKILL, "scripts/build_network.mjs"), path.join(out, `${PLANNER}.hocon`), "--manifest", path.join(out, "agent-manifest.json")]);
   await checkAgentNames(out, PLANNER);
   await mkdir(path.join(out, "kit"));

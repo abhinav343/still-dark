@@ -68,6 +68,17 @@ export async function registerActions(actions) {
   actions.register({ ...reads.get_transit, execute: getTransit });
   actions.register({ ...reads.stitch_handover, execute: stitchHandover });
   actions.register({
+    name: "second_opinion",
+    description: "Ask Holovessel, a site by another team, to work out with its own software how high the Sun is at each dome of a handover, at the brightest moment of its part. Call it only when the visitor wants a second opinion or a double-check. The browser shows them the exact questions and asks first. They hold the domes' public positions, never the visitor's. For each dome, sunDeg is this page's height of the Sun and theirSunDeg is Holovessel's. agrees allows 1 degree, because only Holovessel counts the bending of light by air. moon gives the Moon's height and how much of it is lit. A dome with status failed got no answer, and the handover does not depend on it.",
+    // Nothing that was sent can be called back, so the browser asks the visitor first.
+    effect: "irreversible",
+    inputSchema: {
+      type: "object", additionalProperties: false, required: ["handoverId"],
+      properties: { handoverId: { type: "string", minLength: 3, maxLength: 40, description: "The handoverId, copied exactly." } },
+    },
+    execute: ({ handoverId }) => api.secondOpinion(handoverId),
+  });
+  actions.register({
     name: "use_plan",
     description: "Put a finished handover on the page as the visitor's plan, replacing any plan there. Call it only when the visitor asks for it. The browser asks them to confirm. It books nothing at any observatory. Returns the plan, or ok false with a reason.",
     effect: "irreversible",

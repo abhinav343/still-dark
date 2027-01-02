@@ -6,6 +6,7 @@ import { loadPlanets } from "./planner/data.js";
 import { store } from "./planner/store.js";
 import { tonight } from "./planner/labels.js";
 import { NightMap } from "./map.js";
+import { HOLOVESSEL, skyQuestion } from "./planner/second-look.js";
 import { startJoin } from "./join.js";
 import { MIN, UTC, breather, clearRefusal, day, download, duration, formatter, h, listText, longDayUtc, minutes, ms, range, refuse, sentence, show, time } from "./parts.js";
 import { sunAltitude } from "./sky/index.js";
@@ -13,7 +14,7 @@ import { sunAltitude } from "./sky/index.js";
 /** The label for coordinates the visitor typed. */
 const OWN_PLACE = "My telescope";
 const $ = (id) => document.getElementById(id);
-const page = { map: null, partners: [], places: [], start: 0, end: 0, now: Date.now(), consents: new Map(), asking: null, playing: 0, turn: 0, turning: 0, drawnHandover: "", counting: null };
+const page = { map: null, partners: [], places: [], start: 0, end: 0, now: Date.now(), consents: new Map(), asking: null, playing: 0, turn: 0, turning: 0, drawnHandover: "", counting: null, looks: new Map() };
 
 /* ---------- small helpers ---------- */
 
@@ -655,6 +656,60 @@ function booking(transitId, leg, holds) {
   ];
 }
 
+/* ---------- a second opinion from another team's site ---------- */
+
+function setLook(handoverId, look, said, focus) {
+  page.looks.set(handoverId, look);
+  drawPlan(store.getState());
+  if (said) $("plan-status").textContent = said;
+  if (focus) document.querySelector(`[data-key="${focus}"]`)?.focus();
+}
+
+async function askLook(handoverId) {
+  setLook(handoverId, { status: "asking" }, `Asking ${HOLOVESSEL.label}.`);
+  const { results } = await api.secondOpinion(handoverId);
+  const good = results.filter((r) => r.status === "answered");
+  setLook(handoverId, { status: "done", results }, !good.length ? `${HOLOVESSEL.label} did not answer. The plan does not depend on it.`
+    : good.every((r) => r.agrees) ? `${HOLOVESSEL.label} agrees.` : `${HOLOVESSEL.label} disagrees. See the plan.`);
+}
+
+const sunText = (deg) => `${Math.abs(deg)}° ${deg < 0 ? "below" : "above"} the horizon`;
+
+function lookLine({ label, ask, status, reason, sunDeg, theirSunDeg, agrees, moon }) {
+  if (status === "failed") return h("li", {}, h("b", {}, label), ` ${reason}`);
+  return h("li", { class: agrees ? "" : "is-short" }, h("b", {}, `${label}, ${time(ms(ask.time))} UTC.`),
+    ` ${HOLOVESSEL.label} puts the Sun ${sunText(theirSunDeg)}. This page says ${Math.abs(sunDeg)}° ${sunDeg < 0 ? "below" : "above"}. `,
+    agrees ? "They agree." : "They disagree, so check this part yourself before you rely on it.",
+    moon ? (moon.altDeg > 0 ? ` The Moon is ${moon.altDeg}° up and ${moon.litPct}% lit.` : " The Moon is down.") : "");
+}
+
+/** Under a handover: offer the second opinion, show what would be sent, or show what came back. */
+function lookView({ handoverId }) {
+  const { ok, checks } = api.checksOf(handoverId);
+  if (!ok) return null;
+  const look = page.looks.get(handoverId) || { status: "idle" };
+  const button = (key, words, style, run) => h("button", { type: "button", class: `btn ${style}`, "data-key": key, on: { click: run } }, words);
+  const body = {
+    idle: () => [
+      h("p", {}, `${HOLOVESSEL.label} is a site by another team. It can work out how high the Sun is at each dome with its own software.`),
+      h("p", { class: "btns no-print" }, button("look", "Get a second opinion", "btn-line", () => setLook(handoverId, { status: "consent" }, "", "look-ask"))),
+    ],
+    consent: () => [
+      h("p", {}, `This goes to ${HOLOVESSEL.label} at ${new URL(HOLOVESSEL.origin).host}. It holds the domes' public positions, not yours:`),
+      ...checks.map((c) => h("blockquote", {}, skyQuestion(c))),
+      h("p", { class: "btns" }, button("look-ask", "Ask", "", () => askLook(handoverId)), button("look-no", "Don't ask", "btn-line", () => setLook(handoverId, { status: "idle" }, `Nothing was sent to ${HOLOVESSEL.label}.`, "look"))),
+    ],
+    asking: () => [h("p", { class: "a-main a-busy" }, "Asking.")],
+    done: () => [
+      h("ul", {}, look.results.map(lookLine)),
+      h("p", { class: "small" }, look.results.every((r) => r.status === "failed") ? "The plan does not depend on it."
+        : `These are the moments when the Sun is highest while a dome observes. Up to 0.7° between the two is normal: ${HOLOVESSEL.label} counts the bending of light by air, and this page does not.`),
+      look.results.some((r) => r.status === "failed") ? h("p", { class: "btns no-print" }, button("look", "Try again", "btn-line", () => askLook(handoverId))) : null,
+    ],
+  }[look.status]();
+  return h("section", { class: `look is-${look.status}`, "aria-label": "A second opinion" }, h("h4", {}, checks.length === 1 ? "Is it really dark there?" : "Is it really dark at each dome?"), body);
+}
+
 function handoverView({ transit, handover, home, holds, inUse, plan }) {
   const from = ms(transit.window.start);
   const size = ms(transit.window.end) - from;
@@ -695,6 +750,7 @@ function handoverView({ transit, handover, home, holds, inUse, plan }) {
       handover.gaps.length ? handover.gaps.map((g) => h("li", { class: "is-short" }, `Nobody covers ${range(ms(g.start), ms(g.end))} UTC, ${duration(minutes(ms(g.start), ms(g.end)))}.`)) : h("li", {}, "No gaps."),
       doubted.map((c) => h("li", { class: "is-short" }, `${partner(c.partnerId)?.label || c.partnerId} is left out: ${sentence(c.note)}`)),
       transit.timingUncertaintyMin > 15 ? h("li", { class: "is-short" }, `The published timing could be off by ${Math.round(transit.timingUncertaintyMin)} minutes.`) : null),
+    lookView(handover),
     h("div", { class: "btns no-print" }, inUse ? [
       h("button", { type: "button", class: "btn", "data-key": "ics", on: { click: () => downloadIcs(plan) } }, "Download calendar file"),
       h("button", { type: "button", class: "btn btn-line", "data-key": "copy", on: { click: () => copyPlan(planText({ transit, handover, home, holds })) } }, "Copy as text"),
@@ -764,8 +820,8 @@ function draw() {
 }
 
 function drawPartnerLinks() {
-  $("agents-domes").replaceChildren(...page.partners.map((p) => h("li", {}, h("b", {}, `${shortName(p.label)} desk`), h("span", {}, new URL(p.origin).host))));
-  $("partner-links").replaceChildren(...page.partners.map((p) => h("li", {}, h("a", { href: `${p.origin}/` }, p.label), p.demo ? " (demo)" : "")));
+  $("agents-domes").replaceChildren(...page.partners.map((p) => h("li", {}, h("b", {}, `${shortName(p.label)} desk`), h("span", {}, new URL(p.origin).host))), h("li", {}, h("b", {}, HOLOVESSEL.label), h("span", {}, `${new URL(HOLOVESSEL.origin).host}, by another team`)));
+  $("partner-links").replaceChildren(...page.partners.map((p) => h("li", {}, h("a", { href: `${p.origin}/` }, p.label), p.demo ? " (demo)" : "")), h("li", {}, h("a", { href: HOLOVESSEL.page }, HOLOVESSEL.label), " (by another team)"));
 }
 
 /** Say where the numbers come from, in the archive's own words when the data file has them. */

@@ -16,10 +16,11 @@ const BRIDGE_FILES = [
 ];
 
 /**
- * Return the text of _headers for one site. `partners` are the origins it may contact.
+ * Return the text of _headers for one site. `partners` are the origins it may contact,
+ * and `services` the ones it only sends requests to, without a frame.
  * `sharesActions` is true for a dome, which answers other sites through its bridge.
  */
-export function headersFor({ network, partners = [], sharesActions = false }) {
+export function headersFor({ network, partners = [], services = [], sharesActions = false }) {
   // agentify-website is the runtime's own policy, the only code that may write HTML text.
   const common = [
     "default-src 'none'", "script-src 'self'", "img-src 'self' data:", "font-src 'self'", "base-uri 'none'",
@@ -28,7 +29,7 @@ export function headersFor({ network, partners = [], sharesActions = false }) {
   const page = [
     ...common,
     "style-src 'self' 'unsafe-inline'",
-    `connect-src ${["'self'", WEATHER, ...MODEL_ROUTERS, ...partners].join(" ")}`,
+    `connect-src ${["'self'", WEATHER, ...MODEL_ROUTERS, ...partners, ...services].join(" ")}`,
     `frame-src ${partners.length ? partners.join(" ") : "'none'"}`,
     "worker-src 'self'",
     "frame-ancestors 'self'",

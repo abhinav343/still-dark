@@ -36,6 +36,14 @@ The visitor's browser runs the planner's two agents. The front agent talks to th
 
 The model router gets the visitor's key, and only the router the visitor chose. The partners never get the key, and they never get the visitor's home location. The visitor's own agents do not get the coordinates either, but they see when each star is visible from home, and that hints at roughly where it is. The planner checks each partner's answer against its own copy of the partner's location, so a wrong claim is marked and left out.
 
+### A second opinion from another team
+
+A handover rests on one claim: that it is dark at each dome while it observes. My page works that out itself, so it can also ask someone who works it out differently. [Holovessel](https://aphrogenes.com/holovessel/) is another team's site for the same challenge, and it uses the astronomy-engine library. Press "Get a second opinion" under a handover, or ask for one in the chat. For each dome, Holovessel then says how high the Sun is at the brightest moment of its part, and the page compares that with its own figure.
+
+You see the exact questions first. They hold the domes' public positions and a time, never your place. Holovessel counts the bending of light by air and my page does not, so up to 0.7 degrees of difference is normal. The plan does not depend on the answer: if Holovessel is down, the page says so and the plan stays.
+
+The question goes to Holovessel's public MCP server. The runtime would offer a chat agent every tool of such a server, including one that writes. So no agent here lists the server. They get one action of this page, which can only ask that one question, after a dialog.
+
 ## Try it
 
 You can try the whole path without a key. Open https://still-dark.pages.dev. The page starts with an example home in Ladakh, India, so it works at once. Press the buttons to find a transit, ask the domes, build a handover, and hold time in a dome's own window. The page is labelled "Without AI" in this mode, and every answer comes from the real planner and the real partner sites.
@@ -94,6 +102,7 @@ The output is a static site with its own agent and page. You can host it for fre
 ## Data and credits
 
 - Planet data comes from the NASA Exoplanet Archive. The site carries the archive's acknowledgement.
+- The second opinion on the Sun comes from Holovessel, by another team. Only its numbers are used.
 - Weather comes from Open-Meteo, which is licensed under CC BY 4.0. Each page credits it.
 - The map outline comes from Natural Earth, through the world-atlas package.
 - The typeface is Sofia Sans, under the SIL Open Font License 1.1.

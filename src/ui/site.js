@@ -1,6 +1,7 @@
 // Mounts the assistant in the page and words its questions to the visitor. The planner
 // does not depend on this file: when the runtime cannot load, the page still works.
 import * as api from "./planner/api.js";
+import { skyQuestion } from "./planner/second-look.js";
 
 const clock = (iso) => iso.slice(11, 16);
 const spell = (iso) => new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" }).format(new Date(iso));
@@ -15,6 +16,12 @@ export class AssistantMount {
       sentence: "The handover section will show this plan, ready to save or print. It replaces any plan already there. No telescope is booked.",
       confirm: "Use this plan",
       decline: "Don't use it",
+    },
+    second_opinion: {
+      title: "Ask Holovessel?",
+      sentence: "Holovessel, at aphrogenes.com, is a site by another team. It works out the sky with its own software. It would get only the questions below, with the domes' public positions, not yours.",
+      confirm: "Ask",
+      decline: "Don't ask",
     },
   };
 
@@ -245,8 +252,12 @@ export class AssistantMount {
     };
   }
 
-  /** Readable details of the plan, or {refusal} when the planner would refuse it. */
+  /** Readable details of the plan or the questions, or {refusal} when the planner would refuse it. */
   static async reviewDetails(action, args) {
+    if (action === "second_opinion") {
+      const { ok, checks, reason } = api.checksOf(args?.handoverId);
+      return ok ? Object.fromEntries(checks.map((c, i) => [`${i + 1}. ${c.label}`, skyQuestion(c)])) : { refusal: reason };
+    }
     if (action !== "use_plan") return {};
     const check = api.checkPlan(args);
     if (!check.ok) return { refusal: check.reason };

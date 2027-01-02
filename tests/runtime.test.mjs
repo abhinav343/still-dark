@@ -51,7 +51,7 @@ test("a website tool call succeeds", async () => {
   const receipt = JSON.parse(answer.text);
   assert.equal(receipt.status, "succeeded", answer.text);
   assert.equal(receipt.result.partners.length, 3);
-  assert.deepEqual([...page.log.offered.planner].sort(), ["handover_desk", "render_cruse", "website_find_transits", "website_get_night_state", "website_get_transit", "website_use_plan"]);
+  assert.deepEqual([...page.log.offered.planner].sort(), ["handover_desk", "render_cruse", "website_find_transits", "website_get_night_state", "website_get_transit", "website_second_opinion", "website_use_plan"]);
 });
 
 test("night_planner hands off to handover_desk, which asks all three domes and stitches", async () => {

@@ -262,7 +262,7 @@ test("no site action returns the home position, or a name the visitor typed", as
     return JSON.parse(JSON.stringify(await entry.execute(args)));
   };
   assert.deepEqual([...registry.entries.values()].map((e) => [e.name, e.effect]), [
-    ["get_night_state", "read"], ["find_transits", "read"], ["get_transit", "read"], ["stitch_handover", "read"], ["use_plan", "irreversible"],
+    ["get_night_state", "read"], ["find_transits", "read"], ["get_transit", "read"], ["stitch_handover", "read"], ["second_opinion", "irreversible"], ["use_plan", "irreversible"],
   ]);
   api.setHome(SECRET);
 
@@ -280,6 +280,7 @@ test("no site action returns the home position, or a name the visitor typed", as
     const answers = PARTNERS.map((p) => ({ partnerId: p.id, segments: [detail.window] }));
     const handover = await call("stitch_handover", { transitId: t.transitId, answers });
     noLeak(handover, "stitch_handover");
+    noLeak(api.checksOf(handover.handoverId), "the questions for Holovessel");
     if (!used && handover.verdict !== "no_help") used = { transitId: t.transitId, handoverId: handover.handoverId };
   }
   assert.ok(used, "no transit in the list could be helped by any partner");
