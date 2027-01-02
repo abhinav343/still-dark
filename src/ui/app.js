@@ -10,7 +10,7 @@ const MIN = 60000;
 /** The label for coordinates the visitor typed. */
 const OWN_PLACE = "My telescope";
 const $ = (id) => document.getElementById(id);
-const page = { map: null, partners: [], places: [], start: 0, end: 0, now: Date.now(), consents: new Map(), asking: null, playing: 0 };
+const page = { map: null, partners: [], places: [], start: 0, end: 0, now: Date.now(), consents: new Map(), asking: null, playing: 0, turn: 0, turning: 0, drawnHandover: "" };
 
 /* ---------- small helpers ---------- */
 
@@ -110,7 +110,7 @@ function drawTime() {
     { id: "home", label: shortName(state.home.label) || "You", latDeg: state.home.latDeg, lonDeg: state.home.lonDeg, maxSunAltDeg: state.home.maxSunAltDeg, home: true },
     ...page.partners.map((p) => ({ id: p.id, label: shortName(p.label), latDeg: p.latDeg, lonDeg: p.lonDeg, maxSunAltDeg: p.maxSunAltDeg })),
   ].map((site) => ({ ...site, active: on.has(site.id), state: describe(site) }));
-  page.map?.setTime(t);
+  page.map?.setTime(t + page.turn);
   page.map?.setSites(sites);
   const slider = $("scrub");
   slider.value = String(minutes(page.start, t));
@@ -141,7 +141,42 @@ function drawScrubLegs(state) {
   $("scrub-legs").replaceChildren(...nodes);
 }
 
+/** Let the next jump on this page glide. */
+function glide() {
+  const page = document.documentElement;
+  page.classList.add("gliding");
+  clearTimeout(glide.end);
+  glide.end = setTimeout(() => page.classList.remove("gliding"), 1000);
+}
+
+/** Turn the Earth to the new moment, the short way round, so the night visibly moves there. */
+function turnFrom(before) {
+  stopTurning();
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const whole = 1440 * MIN;
+  let gap = (page.now - before) % whole;
+  if (gap > whole / 2) gap -= whole;
+  if (gap < -whole / 2) gap += whole;
+  page.turn = -gap;
+  let began = 0;
+  const step = (stamp) => {
+    began ||= stamp;
+    const left = 1 - Math.min(1, (stamp - began) / 1400);
+    page.turn = -gap * left ** 3;
+    page.map?.setTime(page.now + page.turn);
+    page.turning = left ? requestAnimationFrame(step) : 0;
+  };
+  page.turning = requestAnimationFrame(step);
+}
+
+function stopTurning() {
+  cancelAnimationFrame(page.turning);
+  page.turning = 0;
+  page.turn = 0;
+}
+
 function stopPlaying() {
+  stopTurning();
   cancelAnimationFrame(page.playing);
   page.playing = 0;
   $("scrub-play").textContent = "Play the night";
@@ -149,6 +184,7 @@ function stopPlaying() {
 
 function play() {
   if (page.playing) return stopPlaying();
+  stopTurning();
   $("scrub-play").textContent = "Pause";
   if (page.now >= page.end - MIN) page.now = page.start;
   const speed = (page.end - page.start) / 9000;
@@ -357,6 +393,7 @@ async function choose(transitId, quiet = false) {
     return;
   }
   if (!quiet) {
+    glide();
     $("transit").scrollIntoView();
     $("transit-heading").focus({ preventScroll: true });
   }
@@ -507,7 +544,7 @@ function answerLines(id, answer, state) {
   const reasons = [answer.reasons].flat().filter(Boolean).map(sentence).join(" ");
   if (answer.canHelp && answer.segments?.length) {
     const total = answer.segments.reduce((sum, s) => sum + minutes(ms(s.start), ms(s.end)), 0);
-    lines.push(h("p", { class: "a-main" }, `Yes, ${spans(answer.segments)} UTC. ${duration(total)}.`));
+    lines.push(h("p", { class: "a-main a-yes" }, `Yes, ${spans(answer.segments)} UTC. ${duration(total)}.`));
     if (reasons) lines.push(h("p", {}, reasons));
   } else {
     lines.push(h("p", { class: "a-main" }, "No."), h("p", {}, reasons || "It gave no reason."));
@@ -573,7 +610,8 @@ function drawAsks(state) {
     } else {
       body = [h("p", {}, "Not asked yet.")];
     }
-    return h("li", { class: `ask-row is-${status}` },
+    const no = status === "answered" && !entry.answer?.canHelp;
+    return h("li", { class: `ask-row is-${status}${no ? " is-no" : ""}` },
       h("div", { class: "ask-who" },
         h("h4", { id: `dome-${p.id}`, tabindex: "-1", "data-key": `dome-${p.id}` }, p.label),
         h("p", {}, p.area, p.demo ? ". Demo telescope." : "."),
@@ -657,6 +695,9 @@ function handoverView({ transit, handover, home, holds, inUse, plan }) {
   const doubted = handover.checks.filter((c) => !c.agrees);
   const cloudy = handover.legs.filter((l) => l.cloudPct >= CLOUDY_PCT);
   const helpless = handover.verdict === "no_help";
+  // The bars run across once for each new plan, not each time the page is drawn again.
+  const fresh = !inUse && page.drawnHandover !== handover.handoverId;
+  if (fresh) page.drawnHandover = handover.handoverId;
   const rows = handover.legs.map((l) => {
     const site = siteOf(l.observer, home);
     return h("tr", { class: l.observer === "home" ? "leg-home" : "leg-dome" },
@@ -673,7 +714,7 @@ function handoverView({ transit, handover, home, holds, inUse, plan }) {
         h("h3", {}, helpless ? `No dome can add to ${transit.planet} so far.` : `${transit.planet}, ${day(from)}`),
         h("p", {}, `${inUse ? "This is your plan. " : ""}${VERDICTS[handover.verdict] || ""} The window is ${range(from, from + size)} UTC.`),
         h("p", { class: "print-only" }, `RA ${transit.ra}°, Dec ${transit.dec}°, V ${transit.vmag}, dips ${transit.depthPct}%. Ingress ${time(ms(transit.ingress))}, middle ${time(ms(transit.mid))}, egress ${time(ms(transit.egress))} UTC.`))),
-    h("div", { class: "relay", "aria-hidden": "true" },
+    h("div", { class: `relay${fresh ? " is-new" : ""}`, "aria-hidden": "true" },
       handover.legs.map((l, i) => h("i", { class: `${l.observer === "home" ? "leg-home" : "leg-dome"}${(ms(l.start) - from) / size > 0.75 ? " is-late" : ""}`, style: { ...place(l.start, l.end), "--row": String(i) } }, h("span", {}, shortName(observerName(l.observer, home))))),
       handover.gaps.map((g) => h("i", { class: "leg-gap", style: { ...place(g.start, g.end), "--row": "0" } }))),
     h("table", {},
@@ -693,7 +734,7 @@ function handoverView({ transit, handover, home, holds, inUse, plan }) {
       h("button", { type: "button", class: "btn btn-line", "data-key": "print", on: { click: () => window.print() } }, "Print"),
       h("button", { type: "button", class: "btn btn-line", "data-key": "clear", on: { click: () => { api.clearPlan(); $("plan-status").textContent = "Plan cleared."; } } }, "Clear the plan"),
     ] : [
-      helpless ? h("button", { type: "button", class: "btn", "data-key": "again", on: { click: () => { $("results-status").scrollIntoView(); $("results-status").focus({ preventScroll: true }); } } }, "Pick another transit") : h("button", { type: "button", class: "btn", "data-key": "use", on: { click: () => useHandover(transit.transitId, handover.handoverId) } }, "Use this plan"),
+      helpless ? h("button", { type: "button", class: "btn", "data-key": "again", on: { click: () => { glide(); $("results-status").scrollIntoView(); $("results-status").focus({ preventScroll: true }); } } }, "Pick another transit") : h("button", { type: "button", class: "btn", "data-key": "use", on: { click: () => useHandover(transit.transitId, handover.handoverId) } }, "Use this plan"),
       h("button", { type: "button", class: "btn btn-line", "data-key": "copy", on: { click: () => copyPlan(planText({ transit, handover, home, holds })) } }, "Copy as text"),
     ]));
 }
@@ -731,6 +772,7 @@ function draw() {
   if (changed("search", "home")) drawResults(state);
   if (changed("search", "home", "selected")) markChosen(state);
   if (changed("selected")) {
+    const before = page.now;
     stopPlaying();
     if (state.selected) {
       const [from, to] = [ms(state.selected.window.start), ms(state.selected.window.end)];
@@ -743,6 +785,7 @@ function draw() {
     } else {
       setRange(Date.now(), Date.now() + 1440 * MIN, Date.now());
     }
+    turnFrom(before);
     $("scrub-label").textContent = state.selected ? `Drag through ${state.selected.planet}'s window` : "Drag to move the night";
   }
   if (changed("selected", "handover", "home", "asks")) drawTransit(state);
@@ -769,6 +812,7 @@ const readJson = async (path) => {
 };
 
 async function start() {
+  addEventListener("click", (event) => { if (event.target.closest?.('a[href^="#"]')) glide(); }, true);
   $("scrub").addEventListener("input", () => { stopPlaying(); page.now = page.start + Number($("scrub").value) * MIN; drawTime(); });
   $("scrub-play").addEventListener("click", play);
   $("home-form").addEventListener("submit", submitHome);
