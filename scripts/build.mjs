@@ -39,6 +39,9 @@ async function buildPlanner(origins, domes) {
   for (const name of ["sky", "planner", "data", "weather.js", "site-actions.js"]) {
     await cp(path.join(ROOT, "src", name), path.join(out, name), { recursive: true });
   }
+  // The free chat's model. Only /llm/ runs it; every other address stays a plain file.
+  await cp(path.join(ROOT, "src/llm/worker.js"), path.join(out, "_worker.js"));
+  await writeFile(path.join(out, "_routes.json"), `${JSON.stringify({ version: 1, include: ["/llm/*"], exclude: [] }, null, 2)}\n`);
   for (const name of ["LICENSE", "NOTICE"]) await cp(path.join(ROOT, name), path.join(out, `${name}.txt`));
   await cp(path.join(SKILL, "runtime"), path.join(out, "runtime"), { recursive: true });
   // The public facts about each partner that the planner checks answers against.

@@ -31,7 +31,8 @@ chrome.handlers.push(
     return { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hourly: { time, cloud_cover: time.map(() => 20) } }) };
   },
   ({ url, method, postData }) => {
-    if (!url.startsWith(ROUTER)) return null;
+    // The visitor's own provider, or the site's free model.
+    if (!url.startsWith(ROUTER) && !url.startsWith(`${planner}/llm/`)) return null;
     if (method !== "POST") return { status: method === "OPTIONS" ? 204 : 404 };
     const { text = "", calls = [] } = model(JSON.parse(postData));
     const delta = calls.length
@@ -118,7 +119,8 @@ try {
   await shot(page, "3-plan", true);
   step(`time held in the dome's own window: ${held}`);
   assert.equal(sent.filter((r) => r.url.startsWith(ROUTER)).length, 0);
-  step("no model was called without a key");
+  assert.equal(sent.filter((r) => r.url.startsWith(`${planner}/llm/`)).length, 0);
+  step("the page used no model for any of that");
 
   /* ---------- a dome made with the form ---------- */
   const typed = { label: "Smoke Test Dome", area: "Arizona, United States", latDeg: "31.9617", lonDeg: "-111.6003", minAltDeg: "20" };
@@ -162,7 +164,7 @@ try {
     if (names.includes("handover_desk")) {
       if (!results.length) return { calls: [["handover_desk", { request: `${hold ? "Hold time" : "Handover"} for ${id}` }]] };
       const handoverId = results.join(" ").match(/h-[0-9a-z]{7}/)?.[0];
-      if (!hold && results.length === 1 && handoverId) return { calls: [["website_use_plan", { transitId: id, handoverId }]] };
+      if (!hold && results.length === 1 && handoverId) return { calls: [["website_use_plan", { handoverId }]] };
       return { text: `Done. ${last?.text || results.at(-1)}` };
     }
     if (names.includes("tenerife_dome")) {
@@ -178,6 +180,34 @@ try {
     if (results.length) return { text: JSON.stringify({ partnerId, ...last?.result, ...(last?.result ? {} : { note: results.at(-1) }) }) };
     return hold ? { calls: [["website_hold_time", { raDeg: question.args.raDeg, decDeg: question.args.decDeg, start: hold.start, end: hold.end }]] } : { calls: [["website_check_window", question.args]] };
   };
+  /* ---------- the chat with no key, on the site's free model ---------- */
+  const scripted = model;
+  assert.match(await page.eval("document.querySelector('#assistant-status').textContent"), /needs no key/);
+  const last = await page.eval("import('./planner/api.js').then((m) => m.lastHandover().handoverId)");
+  // First a model that only says it saved the plan, then one that does.
+  model = () => ({ text: "I have put the handover on the page as your plan." });
+  await page.type("#ns-input", "ok use it");
+  await page.click("#ns-send");
+  await page.until("document.querySelector('#assistant-notices').innerText.includes('no plan was put on the page')", "the correction");
+  assert.equal(await page.eval("document.body.classList.contains('has-plan')"), false);
+  await shot(page, "3d-correction");
+  await page.click("#assistant-notices button", "Use the plan for");
+  await page.until("document.body.classList.contains('has-plan')", "the plan, from the correction's own button");
+  await page.eval("import('./planner/api.js').then((m) => m.clearPlan())");
+  model = ({ messages }) => (messages.at(-1).role === "tool" ? { text: "The plan has been put on the page." } : { calls: [["website_use_plan", { handoverId: last }]] });
+  await page.type("#ns-input", "Put it on the page.");
+  await page.click("#ns-send");
+  await page.click("dialog.assistant-review button", "Use this plan");
+  await page.until("[...document.querySelectorAll('#ns-msgs .ns-msg.bot')].at(-1).innerText.includes('has been put')", "the free model's answer");
+  await sleep(300);
+  assert.equal(await page.eval("document.querySelector('#assistant-notices').innerText"), "");
+  const free = sent.filter((r) => r.url === `${planner}/llm/v1/chat/completions` && r.method === "POST");
+  assert.ok(free.length >= 3 && free.every((r) => !/authorization/i.test(Object.keys(r.headers).join())), "the free model got a key");
+  step("the chat works with no key, and the page corrects a model that only claims to act");
+  await page.eval("import('./planner/api.js').then((m) => m.clearPlan())");
+  await page.click("#ns-newchat");
+  model = scripted;
+
   await page.eval("document.querySelector('.settings-drawer').open = true");
   await page.type("#ns-key", KEY);
   await page.click("#ns-apply");

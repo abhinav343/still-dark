@@ -172,7 +172,7 @@
         <h2 id="assistant-heading">Ask the assistant</h2>
         <div>
           <p>It does the same job in conversation: finds transits, asks the domes with your consent, and puts a plan on this page when you agree. Everything above works without it.</p>
-          <p class="small">The planner needs no key. The chat needs your own key from an AI provider. Your messages and this page's results go to the provider you choose. Your coordinates do not, but the visibility times in the results hint at roughly where you are.</p>
+          <p class="small">The chat needs no key. Your messages and this page's results go to a free model at Cloudflare, which says it does not keep them or train on them. If you add your own key, they go to the provider you choose instead. Your coordinates do not, but the visibility times in the results hint at roughly where you are.</p>
           <p id="assistant-status" class="assistant-status" role="status">Connecting the assistant. If this message stays, it could not load. The planner above still works.</p>
           <ul id="assistant-notices" class="assistant-notices" aria-live="polite"></ul>
         </div>
@@ -194,7 +194,7 @@
       <div id="agent-app">
         <div data-ns-slot="header"></div>
         <details class="settings-drawer">
-          <summary>AI model settings and key <span>only the chat needs this</span></summary>
+          <summary>AI model settings and key <span>optional, to use your own</span></summary>
           <div data-ns-slot="settings"></div>
         </details>
         <div class="assistant-panels">

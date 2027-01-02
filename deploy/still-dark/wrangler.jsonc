@@ -1,0 +1,8 @@
+// How the planner is published: run wrangler from this folder (docs/deploy.md).
+// AI is Cloudflare's Workers AI. On the free plan it stops at its daily limit and never charges.
+{
+  "name": "still-dark",
+  "pages_build_output_dir": "../../dist/still_dark",
+  "compatibility_date": "2026-12-01",
+  "ai": { "binding": "AI" }
+}

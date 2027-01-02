@@ -226,14 +226,23 @@ export function stitchFor(transitId, answers) {
   return handover;
 }
 
-/** Say whether a plan could be used, without using it. The confirmation dialog calls this first. */
+/** The handover that was joined last, by the page or in the chat, or null. A later message in the chat may mean this one. */
+export function lastHandover() {
+  const { transit, handover } = [...handovers.values()].at(-1) ?? {};
+  return handover ? { handoverId: handover.handoverId, transitId: transit.transitId, planet: transit.planet, coveragePct: handover.coveragePct } : null;
+}
+
+/**
+ * Say whether a plan could be used, without using it. The confirmation dialog calls this first.
+ * The handoverId is enough. A transitId, when given, must belong to it.
+ */
 export function checkPlan({ transitId, handoverId } = {}) {
-  if (!eventOf(transitId)) return noTransit();
+  if (transitId !== undefined && !eventOf(transitId)) return noTransit();
   const kept = handovers.get(handoverId);
   if (!kept) return refuse("There is no handover with that id on this page. Ask the partners again.", "handoverId");
-  if (kept.transit.transitId !== transitId) return refuse("That handover is for another transit.", "handoverId");
+  if (transitId !== undefined && kept.transit.transitId !== transitId) return refuse("That handover is for another transit.", "handoverId");
   // Home may have moved since the handover was made.
-  if (JSON.stringify(getTransit(transitId).homeSegments) !== JSON.stringify(kept.transit.homeSegments)) {
+  if (JSON.stringify(getTransit(kept.transit.transitId).homeSegments) !== JSON.stringify(kept.transit.homeSegments)) {
     return refuse("Your place has changed since that handover was made. Ask the partners again.", "handoverId");
   }
   if (kept.handover.verdict === "no_help") return refuse("No partner adds anything to that transit, so there is no handover to use.", "handoverId");

@@ -27,6 +27,8 @@ export class AssistantMount {
 
   static NO_KEY = "The planner above works without a key. The chat needs one. Open \"AI model settings and key\" below to add yours.";
 
+  static FREE = "The chat is ready and needs no key. It uses a free model with a daily limit that all visitors share.";
+
   /** Offered when OpenRouter's usual free model is busy. NVIDIA keeps what is typed there, so the visitor decides. */
   static SPARE = {
     model: "nvidia/nemotron-3.5-super-vl:free",
@@ -63,7 +65,7 @@ export class AssistantMount {
       // because the planner needs none.
       const drawer = document.querySelector(".settings-drawer");
       if (drawer) drawer.open = false;
-      status.textContent = needsKey ? AssistantMount.NO_KEY : engine.modelOverride === AssistantMount.SPARE.model ? AssistantMount.SPARE.inUse : "The assistant is connected to this page.";
+      status.textContent = needsKey ? AssistantMount.NO_KEY : engine.modelOverride === AssistantMount.SPARE.model ? AssistantMount.SPARE.inUse : engine.publisherFundedLLM ? AssistantMount.FREE : "The assistant is connected to this page and uses your own key.";
       // A chat that cannot answer yet stays small.
       document.querySelector("#agent-app").classList.toggle("needs-key", needsKey);
       AssistantMount.greet(needsKey);
@@ -165,11 +167,53 @@ export class AssistantMount {
     setTimeout(() => Object.assign(button, { disabled: false, textContent: AssistantMount.SPARE.button }), 6000);
   }
 
+  /* ---------- what the chat says it did ---------- */
+
+  /** The actions that really succeeded for this message. A small model sometimes only says that it did one. */
+  static done = new Set();
+  static lastAnswer = "";
+
+  /** Note what really happened, from the runtime's own events. */
+  static remember(event) {
+    if (event.kind === "run" && event.phase === "start") { AssistantMount.done.clear(); AssistantMount.lastAnswer = ""; }
+    if (event.kind === "agent_result") AssistantMount.lastAnswer = event.text || "";
+    const name = /^website_(use_plan|hold_time)$/.exec(event.kind === "tool_result" ? event.tool || "" : "")?.[1];
+    if (name && /"status":\s*"succeeded"/.test(event.preview || "") && !/"ok":\s*false/.test(event.preview)) AssistantMount.done.add(name);
+  }
+
+  /** "use_plan" or "hold_time" when the answer claims it was done and it was not. Otherwise null. */
+  static falseClaim(text, done) {
+    // A no, an offer, a question or a condition is not a claim.
+    const claims = String(text).split(/(?<=[.!?])\s+|\n+/).filter((s) => !/\?|\b(not|no|never|cannot|can|could|would|should|shall|if|once|want|unable|failed|declined|nothing)\b|n['’]t\b/i.test(s));
+    const says = (pattern) => claims.some((s) => pattern.test(s));
+    if (!done.has("use_plan") && says(/\b(put|placed|added|saved|set)\b.{0,90}\b(on|to|as) (the|your|this) (page|plan)\b|\b(plan|handover)\b.{0,60}\b(is|are|been) (now )?(saved|set|placed|put|on the page)\b/i)) return "use_plan";
+    if (!done.has("hold_time") && says(/\b(have|has been|is now|['’]ve|successfully) (now |been |successfully )*(held|booked|reserved)\b/i)) return "hold_time";
+    return null;
+  }
+
+  /** Correct the chat on the page when it claims something that did not happen. */
+  static correct(list) {
+    const claim = AssistantMount.falseClaim(AssistantMount.lastAnswer, AssistantMount.done);
+    if (!claim) return;
+    const item = document.createElement("li");
+    const last = claim === "use_plan" ? api.lastHandover() : null;
+    item.textContent = claim === "use_plan" ? "The chat is wrong here: no plan was put on the page." : "The chat is wrong here: no time was held.";
+    if (last && api.checkPlan(last).ok) {
+      const button = document.createElement("button");
+      Object.assign(button, { type: "button", className: "btn btn-small", textContent: `Use the plan for ${last.planet}`, onclick: () => { if (api.usePlan(last).ok) item.textContent = "The plan is on the page now."; } });
+      item.append(button);
+    }
+    list.append(item);
+    setTimeout(() => item.scrollIntoView({ block: "center", behavior: "instant" }), 100);
+  }
+
   static notice(event) {
+    AssistantMount.remember(event);
     const list = document.querySelector("#assistant-notices");
     if (!list) return;
     // A new message starts with a clean list.
     if (event.kind === "run" && event.phase === "start") return list.replaceChildren();
+    if (event.kind === "run" && event.phase === "end" && event.status !== "error") AssistantMount.correct(list);
     const busy = AssistantMount.busyAdvice(event, AssistantMount.engine?.modelOverride);
     const text = busy?.text || AssistantMount.problemIn(event);
     // The chat sits below this list, so an offer could be missed. While the agents still work, the chat

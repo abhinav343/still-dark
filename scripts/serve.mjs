@@ -24,11 +24,12 @@ export async function serveSite(folder, origin, onRequest = () => {}) {
       response.writeHead(status, { "Cache-Control": "no-store", ...headers });
       response.end(request.method === "HEAD" ? undefined : body);
     };
+    if (request.method === "POST" && request.url.startsWith("/llm/")) return send(503, { "Content-Type": "text/plain; charset=utf-8" }, "The free chat works on the published site, not on this local copy. Add your own key in \"AI model settings and key\".");
     if (request.method !== "GET" && request.method !== "HEAD") return send(405, { Allow: "GET, HEAD" }, "Method not allowed");
     let urlPath;
     try { urlPath = decodeURIComponent(new URL(request.url, origin).pathname); } catch { return send(400, {}, "Bad request"); }
     const file = path.resolve(root, `.${urlPath.endsWith("/") ? `${urlPath}index.html` : urlPath}`);
-    if (!file.startsWith(root + path.sep) || urlPath.includes("\0") || path.basename(file) === "_headers") return send(404, {}, "Not found");
+    if (!file.startsWith(root + path.sep) || urlPath.includes("\0") || /^_/.test(path.basename(file))) return send(404, {}, "Not found");
     try {
       const body = await readFile(file);
       return send(200, { ...applyHeaders(rules, urlPath), "Content-Type": TYPES[path.extname(file)] || "application/octet-stream" }, body);

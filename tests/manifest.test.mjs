@@ -54,7 +54,7 @@ for (const env of ["local", "prod"]) {
       assert.equal(new AgentNetwork(network, site).findFrontMan(), entry.front_man, "the runtime would start at another agent");
       assert.deepEqual(validateNetwork(new AgentNetwork(network, site)).errors, []);
       assert.equal(manifest.llm_router.mock, false);
-      assert.match(manifest.llm_router.base_url, /^https:\/\//);
+      assert.ok(manifest.llm_router.base_url.startsWith("https://") || manifest.llm_router.base_url.startsWith(`${origins[env][site]}/`), manifest.llm_router.base_url);
       assert.equal(manifest.peer_policy.mode, "closed");
       assert.ok(Array.isArray(manifest.allowed_peers));
       assert.equal(manifest.actions.version, 1);
@@ -184,7 +184,8 @@ test("planner manifest and agents are as section 5 sets them", async () => {
   assert.equal(manifest.brand, "Still Dark");
   assert.ok(entry.tags.includes("agentified-website") && entry.tags.includes("astronomy"));
   assert.ok(entry.sample_queries.length >= 1);
-  assert.equal(manifest.llm_router.base_url, "https://api.otari.ai/api/v1");
+  assert.equal(manifest.llm_router.base_url, `${origins.local[PLANNER]}/llm/v1`);
+  assert.equal(manifest.llm_router.publisher_funded, true);
   assert.equal(manifest.llm_router.byok_router, "https://api.otari.ai/api/v1");
   assert.equal(manifest.theme.primary, "#1B1464");
   assert.equal(manifest.agent_mcp.front_man, "night_planner");
@@ -208,6 +209,30 @@ test("planner manifest and agents are as section 5 sets them", async () => {
     assert.deepEqual(Object.keys(parameters.properties), ["request"]);
   }
   assert.equal(new AgentNetwork(network, PLANNER).config.tools[0].llm_config.model_name, "alibaba/qwen3.8-flash");
+});
+
+test("the page notices when the chat claims something that did not happen", async () => {
+  const { AssistantMount } = await import(pathToFileURL(siteFile("local", PLANNER, "site.js")).href);
+  const claim = (text, ...done) => AssistantMount.falseClaim(text, new Set(done));
+  // The first one is what the free model really said.
+  for (const text of ["I have put the handover for KELT-24 b (h-09in773) on the page as your plan.\n\nPlease note that this is only a plan; it does not move telescopes.",
+    "The plan for KELT-24 b (h-09in773) has been put on the page.", "Done! The handover is now on the page.", "Your plan has been saved.", "I've set this as your plan."]) {
+    assert.equal(claim(text), "use_plan", text);
+    assert.equal(claim(text, "use_plan"), null, text);
+  }
+  for (const text of ["I have booked 23:40 to 05:26 UTC at Tenerife Dome.", "The time has been held as TD-7K2M9."]) {
+    assert.equal(claim(text), "hold_time", text);
+    assert.equal(claim(text, "hold_time"), null, text);
+  }
+  for (const text of ["Would you like me to put this plan on the page?", "I cannot put that plan on the page because there is no valid handover.", "If you want, I can add it to the page.",
+    "No telescope is booked.", "The plan was not put on the page.", "Here is the handover plan for KELT-24 b. Coverage: 100%.", "Tenerife Dome: helped. Link on the page below.", ""]) {
+    assert.equal(claim(text), null, text);
+  }
+  const events = (...list) => { for (const e of list) AssistantMount.remember(e); return [...AssistantMount.done]; };
+  const result = (tool, preview) => ({ kind: "tool_result", tool, preview });
+  assert.deepEqual(events({ kind: "run", phase: "start" }, result("website_use_plan", '{"status":"succeeded","result":{"ok":false,"reason":"x"}}'), result("website_use_plan", '{"status":"cancelled"}')), []);
+  assert.deepEqual(events(result("website_use_plan", '{"status":"succeeded","result":{"ok":true')), ["use_plan"]);
+  assert.deepEqual(events({ kind: "run", phase: "start" }), []);
 });
 
 test("each dome shares its three actions", async () => {

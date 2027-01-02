@@ -284,10 +284,12 @@ test("no site action returns the home position, or a name the visitor typed", as
     if (!used && handover.verdict !== "no_help") used = { transitId: t.transitId, handoverId: handover.handoverId };
   }
   assert.ok(used, "no transit in the list could be helped by any partner");
-  const plan = await call("use_plan", used);
+  const plan = await call("use_plan", { handoverId: used.handoverId });
   assert.equal(plan.ok, true, JSON.stringify(plan));
   noLeak(plan, "use_plan");
   const after = await call("get_night_state");
+  assert.ok(after.lastHandover.handoverId && after.lastHandover.transitId, "a later message can find the last handover");
+  noLeak(after.lastHandover, "lastHandover");
   noLeak({ ...after, home: null }, "get_night_state with a plan");
 });
 

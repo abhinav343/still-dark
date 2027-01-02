@@ -1,6 +1,8 @@
 # Publishing the four sites
 
-Still Dark is four static sites: the planner and three demo domes. Each one goes to its own Cloudflare Pages project on the free plan. You upload the built files directly. No server code runs and no database is used, and the free plan needs no payment method.
+Still Dark is four sites: the planner and three demo domes. Each one goes to its own Cloudflare Pages project on the free plan. You upload the built files directly. The three domes are files only. The planner also has one small Pages Function, for the free chat, which uses Workers AI. There is no database, and the free plan needs no payment method.
+
+**Stay on the Workers Free plan.** There, Workers AI stops with an error after 10,000 neurons a day and never charges. On the Workers Paid plan, Cloudflare bills anything above that.
 
 | Site | Build folder | Pages project | Address |
 |---|---|---|---|
@@ -50,7 +52,9 @@ Create the four projects, then deploy each folder to production:
 
 ```powershell
 npx wrangler@4 pages project create still-dark --production-branch main --force
-npx wrangler@4 pages deploy dist\still_dark --project-name still-dark --branch main
+cd deploy\still-dark
+npx wrangler@4 pages deploy --branch main
+cd ..\..
 
 npx wrangler@4 pages project create tenerife-dome --production-branch main --force
 npx wrangler@4 pages deploy dist\tenerife_dome --project-name tenerife-dome --branch main
@@ -61,6 +65,10 @@ npx wrangler@4 pages deploy dist\nsw_dome --project-name nsw-dome --branch main
 npx wrangler@4 pages project create atacama-dome --production-branch main --force
 npx wrangler@4 pages deploy dist\atacama_dome --project-name atacama-dome --branch main
 ```
+
+The planner is deployed from `deploy\still-dark`, because its `wrangler.jsonc` connects the free chat to Workers AI. If you publish by dragging the folder instead, add that in the dashboard: open the project, then **Settings**, **Bindings**, **Add**, **Workers AI**, with the variable name `AI`, and deploy again.
+
+To try the free chat on your own computer, run `npx wrangler@4 pages dev --ai AI --ip 127.0.0.1 --port 8401` in `deploy\still-dark` after a local build. It uses the same daily allowance.
 
 `--force` makes a Pages project. Without it, recent versions of Wrangler try to use Cloudflare Workers instead, and stop with an error. `--branch main` makes each deployment the production one. Run the `project create` line only once per project. If a project already exists, Wrangler reports that, and you can go straight to the `deploy` line.
 

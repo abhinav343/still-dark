@@ -29,12 +29,12 @@ flowchart TD
     Consent -->|approved| Tenerife[Tenerife Dome bridge]
     Consent -->|approved| NSW[New South Wales Dome bridge]
     Consent -->|approved| Atacama[Atacama Dome bridge]
-    Night -->|model calls, visitor's key| Router[Model router]
+    Night -->|model calls| Router[Free model at Cloudflare, or the visitor's own provider]
 ```
 
 The visitor's browser runs the planner's two agents. The front agent talks to the visitor and finds transits. The second agent asks partners about one time window. Before a question goes to a partner, the visitor sees a consent card with the question in full. In the chat they can pick "Always allow" for one partner. Later questions to it then go without a card, until the page is loaded again. Each partner runs on its own web address and answers through a small bridge on that address.
 
-The model router gets the visitor's key, and only the router the visitor chose. The partners never get the key, and they never get the visitor's home location. The visitor's own agents do not get the coordinates either, but they see when each star is visible from home, and that hints at roughly where it is. The planner checks each partner's answer against its own copy of the partner's location, so a wrong claim is marked and left out.
+By default the chat uses a free model and no key. If the visitor adds a key, it goes only to the provider they chose. The partners never get the key, and they never get the visitor's home location. The visitor's own agents do not get the coordinates either, but they see when each star is visible from home, and that hints at roughly where it is. The planner checks each partner's answer against its own copy of the partner's location, so a wrong claim is marked and left out.
 
 ### A second opinion from another team
 
@@ -48,7 +48,13 @@ The question goes to Holovessel's public MCP server. The runtime would offer a c
 
 You can try the whole path without a key. Open https://still-dark.pages.dev. The page starts with an example home in Ladakh, India, so it works at once. Press the buttons to find a transit, ask the domes, build a handover, and hold time in a dome's own window. The page is labelled "Without AI" in this mode, and every answer comes from the real planner and the real partner sites.
 
-To use the agents, open the settings panel in the runtime and add a key for the model provider you want. The default router is Otari, and the default model is `alibaba/qwen3.8-flash`. Your key goes only to the provider you pick.
+The agents work without a key too. Scroll to "Ask the assistant" and type, for example, "Find a transit in the next 14 nights that needs a partner, ask the domes who can take the rest, and show me the handover." Then say "Put that plan on the page."
+
+That chat runs on Gemma 4 26B, an open model, on Cloudflare's Workers AI. The site asks it through a small function, [src/llm/worker.js](src/llm/worker.js). The function answers only this project's agents, on this page. It fixes the model and the length of a reply, limits each visitor, and keeps nothing. It runs on Cloudflare's free plan, so all visitors share a daily limit. In my tests that is about 12 to 16 full handovers a day. After that the chat says so, and everything else on the page still works.
+
+You can use your own key instead, in "AI model settings and key". The default provider is then Otari, with `alibaba/qwen3.8-flash`. Your key goes only to the provider you pick.
+
+A small model sometimes says it did something when it did not. So the page compares what the chat says with what really ran. If the chat claims a plan was saved and none was, the page says so and offers the real button.
 
 ## Run it locally
 
@@ -97,11 +103,12 @@ The output is a static site with its own agent and page. You can host it for fre
 - A handover is a plan. It cannot promise clear sky, and it cannot combine the measurements.
 - A partner call costs the visitor model tokens. The runtime allows four partner calls and 90 seconds per message, and Still Dark uses at most three partner calls.
 - The horizon is a single minimum altitude, not a profile of the land around the telescope.
-- These sites have no server, so a held time is kept only in the visitor's browser. A real observatory would connect its own booking system.
+- The domes have no server, so a held time is kept only in the visitor's browser. A real observatory would connect its own booking system.
 
 ## Data and credits
 
 - Planet data comes from the NASA Exoplanet Archive. The site carries the archive's acknowledgement.
+- The free chat runs on Google's Gemma 4 26B, on Cloudflare Workers AI.
 - The second opinion on the Sun comes from Holovessel, by another team. Only its numbers are used.
 - Weather comes from Open-Meteo, which is licensed under CC BY 4.0. Each page credits it.
 - The map outline comes from Natural Earth, through the world-atlas package.

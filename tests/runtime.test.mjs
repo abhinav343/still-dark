@@ -17,7 +17,7 @@ function script({ domes = DOMES, extraCalls = [], usePlan = false } = {}) {
     planner: ({ results }) => {
       if (!results.length) return { calls: [["handover_desk", { request: `Handover for ${transit.transitId}` }]] };
       const id = results[0].match(/h-[0-9a-z]+/)?.[0];
-      if (usePlan && results.length === 1) return { calls: [["website_use_plan", { transitId: transit.transitId, handoverId: id }]] };
+      if (usePlan && results.length === 1) return { calls: [["website_use_plan", { handoverId: id }]] };
       return { text: parse(results[0]).text };
     },
     desk: ({ results }) => {
@@ -77,7 +77,7 @@ test("use_plan asks first and does nothing when declined; approved, it sets the 
   assert.equal(declined.log.confirms.length, 1);
   assert.equal(declined.log.confirms[0][0].action, "use_plan");
   assert.equal(declined.log.confirms[0][0].effect, "irreversible");
-  assert.equal(declined.log.confirms[0][0].arguments.transitId, transit.transitId);
+  assert.equal(api.checkPlan(declined.log.confirms[0][0].arguments).transit.transitId, transit.transitId);
   assert.equal(parse(declined.log.results.planner.at(-1))?.status, "cancelled", declined.log.results.planner.at(-1));
   assert.equal(store.getState().plan, null);
 
