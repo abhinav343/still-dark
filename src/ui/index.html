@@ -29,6 +29,7 @@
       <a href="#find">Find</a>
       <a href="#transit">Hand over</a>
       <a href="#assistant">Assistant</a>
+      <a href="#join">Join</a>
       <a href="#how">How it works</a>
     </nav>
   </header>
@@ -65,9 +66,13 @@
     <section class="count" aria-labelledby="count-heading">
       <div class="count-text">
         <h2 id="count-heading"><span>Alone, 20.</span> <span>Together, 81.</span></h2>
-        <p>That is how many transits a telescope in Ladakh can record from start to finish in two weeks. I counted 216 planets from 11 to 25 January 2027. Of the 81, 65 also have the 20 shared minutes this page asks for at each handover. The count is of what the sky allows, not of cloud.</p>
+        <p id="count-note">That is how many transits a telescope in Ladakh can record from start to finish in two weeks. I counted 216 planets from 11 to 25 January 2027. Of the 81, 65 also have the 20 shared minutes this page asks for at each handover. The count is of what the sky allows, not of cloud.</p>
+        <label class="field count-pick">Count it for
+          <select id="count-place"><option value="">Loading places</option></select>
+        </label>
+        <p id="count-status" class="sr" role="status"></p>
       </div>
-      <ol class="count-bars">
+      <ol id="count-bars" class="count-bars">
         <li style="--alone: 20; --added: 0"><b>20</b><span>Ladakh alone</span><i aria-hidden="true"></i></li>
         <li style="--alone: 20; --added: 35"><b>55</b><span>With the three demo domes</span><i aria-hidden="true"></i></li>
         <li style="--alone: 20; --added: 61"><b>81</b><span>With five places around the world</span><i aria-hidden="true"></i></li>
@@ -198,6 +203,68 @@
         </div>
       </div>
     </section>
+
+    <section id="join" class="join" aria-labelledby="join-heading">
+      <form id="join-form" class="join-form" novalidate>
+        <h2 id="join-heading">Open your own dome</h2>
+        <p class="note">Have a telescope? This makes a small website for it, with its own agent that answers planners like this one. You need no code and no AI key, and the hosting can be free.</p>
+        <div class="fields">
+          <label class="field">Name of the dome
+            <input name="label" type="text" maxlength="60" autocomplete="off" required>
+          </label>
+          <label class="field">Where it is, in words
+            <input name="area" type="text" maxlength="80" autocomplete="off" required>
+          </label>
+          <label class="field">Latitude, degrees
+            <input name="latDeg" type="number" inputmode="decimal" step="any" min="-90" max="90" required>
+          </label>
+          <label class="field">Longitude, degrees east
+            <input name="lonDeg" type="number" inputmode="decimal" step="any" min="-180" max="180" required>
+          </label>
+          <label class="field">Lowest altitude, degrees
+            <input name="minAltDeg" type="number" inputmode="decimal" step="any" min="0" max="80" required>
+          </label>
+          <label class="field">Mirror or lens, cm
+            <input name="apertureCm" type="number" inputmode="decimal" step="any" min="1" max="1100" value="40" required>
+          </label>
+          <label class="field">Faintest star, V
+            <input name="faintestVmag" type="number" inputmode="decimal" step="any" min="1" max="25" value="13.5" required>
+          </label>
+          <label class="field">Smallest dip, %
+            <input name="minDepthPct" type="number" inputmode="decimal" step="any" min="0.001" max="50" value="0.4" required>
+          </label>
+          <label class="field">Dark enough when
+            <select name="maxSunAltDeg">
+              <option value="-12">Sun 12° below the horizon</option>
+              <option value="-15">Sun 15° below</option>
+              <option value="-18">Sun 18° below</option>
+            </select>
+          </label>
+          <label class="field">Nights you are closed
+            <input name="closedNights" type="text" autocomplete="off" aria-describedby="join-closed-hint">
+            <small id="join-closed-hint">If any, as 2027-01-20, 2027-02-01</small>
+          </label>
+          <label class="tick wide"><input name="real" type="checkbox"><span>This is a real telescope. <small>Leave it empty for a test, and the site says it is a demo.</small></span></label>
+        </div>
+        <p id="join-error" class="error" role="alert" hidden></p>
+        <button class="btn" type="submit">Make my site</button>
+        <p id="join-status" class="join-status" role="status"></p>
+        <p class="small">Your browser makes the files, and nothing you type is sent anywhere. Once you publish the site, anyone can see the position you gave.</p>
+      </form>
+
+      <div class="join-side">
+        <h3 id="join-gain">What it would add</h3>
+        <p id="join-note">Working it out.</p>
+        <ol id="join-bars" class="count-bars"></ol>
+        <div id="join-answer" class="join-answer"></div>
+        <h3>Then put it online</h3>
+        <ol class="join-steps">
+          <li>Unzip the download. The whole website is in that folder.</li>
+          <li>Put the folder on a free host that reads a <code>_headers</code> file, such as Cloudflare Pages.</li>
+          <li><a href="https://github.com/abhinav343/still-dark/issues/new?title=Add%20my%20dome">Tell me its address on GitHub</a>, and I can add it to this planner.</li>
+        </ol>
+      </div>
+    </section>
   </main>
 
   <footer id="how" class="how">
@@ -208,7 +275,7 @@
     </div>
     <div class="how-text">
       <h3>Limits</h3>
-      <p>The three partner domes are demos. The places, the sky and the weather are real. The telescopes and their bookings are not. No real observatory has joined yet. Joining takes one settings file and free hosting.</p>
+      <p>The three partner domes are demos. The places, the sky and the weather are real. The telescopes and their bookings are not. No real observatory has joined yet. Joining takes <a href="#join">one form</a> and free hosting.</p>
       <p>A handover is a plan. It cannot promise clear sky, and it does not combine the measurements. The horizon is one lowest altitude, not a profile. Old timings drift, and the page says so when a transit could be more than 15 minutes off.</p>
       <h3>Partner sites</h3>
       <ul id="partner-links" class="plain"></ul>
@@ -216,7 +283,7 @@
     <div class="how-text">
       <h3>Data and credit</h3>
       <p id="planet-credit">Planet data comes from the NASA Exoplanet Archive.</p>
-      <p>Cloud forecasts by <a href="https://open-meteo.com/">Open-Meteo</a>, CC BY 4.0. Coastlines from Natural Earth.</p>
+      <p>Cloud forecasts by <a href="https://open-meteo.com/">Open-Meteo</a>, CC BY 4.0. Coastlines from Natural Earth. Built with the help of <a href="https://claude.com/claude-code">Claude Code</a>.</p>
       <h3>For agents and developers</h3>
       <ul class="plain">
         <li><a href="still_dark.network.json">Agent network</a></li>

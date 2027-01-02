@@ -2,9 +2,11 @@
 // and a scripted model in place of a provider. Run `npm run build` first.
 // Usage: node tests/browser/smoke.mjs [folder for screenshots]
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
-import { serveAll } from "../../scripts/serve.mjs";
+import { serveAll, serveSite } from "../../scripts/serve.mjs";
+import { unzip } from "../helpers/unzip.mjs";
 import { Chrome, sleep } from "./chrome.mjs";
 
 const folder = process.argv[2];
@@ -62,7 +64,7 @@ async function decideInDomeWindow(confirm) {
   return address;
 }
 
-let failed = null;
+let failed = null, madeIn = null;
 try {
   /* ---------- no key ---------- */
   const page = await chrome.open(`${planner}/`);
@@ -92,6 +94,33 @@ try {
   step(`time held in the dome's own window: ${held}`);
   assert.equal(sent.filter((r) => r.url.startsWith(ROUTER)).length, 0);
   step("no model was called without a key");
+
+  /* ---------- a dome made with the form ---------- */
+  const typed = { label: "Smoke Test Dome", area: "Arizona, United States", latDeg: "31.9617", lonDeg: "-111.6003", minAltDeg: "20" };
+  await page.eval(`(() => { const make = URL.createObjectURL; URL.createObjectURL = (blob) => { window.made = blob; return make.call(URL, blob); };
+    for (const [name, value] of Object.entries(${JSON.stringify(typed)})) { const field = document.querySelector("#join-form").elements[name]; field.value = value; field.dispatchEvent(new Event("input", { bubbles: true })); } })()`);
+  await page.until("/^[1-9]\\d* more whole/.test(document.querySelector('#join-gain').textContent)", "the count with the new dome");
+  await shot(page, "3b-join", true);
+  await page.click("#join-form button");
+  await page.until("document.querySelector('#join-status').textContent.includes('smoke_test_dome.zip')", "the download");
+  const zip = Buffer.from(await page.eval("new Promise((done) => { const r = new FileReader(); r.onload = () => done(r.result.split(',')[1]); r.readAsDataURL(window.made); })"), "base64");
+  madeIn = await mkdtemp(path.join(os.tmpdir(), "still-dark-made-"));
+  for (const { path: file, bytes } of unzip(zip)) {
+    await mkdir(path.dirname(path.join(madeIn, file)), { recursive: true });
+    await writeFile(path.join(madeIn, file), bytes);
+  }
+  sites.push(await serveSite(madeIn, "http://localhost:8405"));
+  const made = await chrome.open("http://localhost:8405/");
+  made.used = true;
+  await made.until("document.body.innerText.includes('Smoke Test Dome') && document.body.innerText.includes('Arizona, United States')", "the new dome's page");
+  // This star never sets there, so some of the next day and night is always dark enough.
+  const reply = await made.eval(`import("./dome-logic.js").then(async (m) => m.checkWindow(await m.loadDome(), { raDeg: 120, decDeg: 85, vmag: 11, depthPct: 1.5, start: new Date(Date.now() + 864e5).toISOString().slice(0, 16) + "Z", end: new Date(Date.now() + 18e5 * 97).toISOString().slice(0, 16) + "Z" }))`);
+  assert.equal(reply.canHelp, true, JSON.stringify(reply));
+  await shot(made, "3c-made-dome", true);
+  const told = sent.filter((r) => /Smoke Test|31\.96|111\.6/.test(JSON.stringify([r.url, r.headers, r.postData])) && !/open-meteo/.test(r.url));
+  assert.deepEqual(told.map((r) => r.url), []);
+  step("a dome made with the form runs as its own site and answers, and what was typed went nowhere");
+  await page.send("Page.bringToFront");
 
   /* ---------- with a key and a scripted model ---------- */
   await page.eval("import('./planner/api.js').then((m) => m.clearPlan())");
@@ -219,6 +248,7 @@ try {
   console.error([...chrome.pages.values()].flatMap((p) => p.errors).slice(0, 10).join("\n"));
 } finally {
   await chrome.stop();
+  if (madeIn) await rm(madeIn, { recursive: true, force: true });
   for (const { server } of sites) { server.close(); server.closeAllConnections(); }
 }
 process.exitCode = failed ? 1 : 0;

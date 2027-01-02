@@ -112,10 +112,11 @@ i.leg-dome { background: var(--cyan); }
 .count h2 { margin-bottom: 18px; }
 .count h2 span { display: block; white-space: nowrap; }
 .count-text p { max-width: 58ch; text-wrap: pretty; }
+.count-pick { max-width: 360px; margin-top: 20px; }
 .count-bars { display: grid; gap: 16px; }
 .count-bars li { display: grid; grid-template-columns: auto 1fr; align-items: end; gap: 8px 12px; font-weight: 700; }
 .count-bars b { font: 900 48px/.8 var(--big); font-variant-numeric: tabular-nums; }
-.count-bars i { grid-column: 1 / -1; height: 36px; width: calc((var(--alone) + var(--added)) / 81 * 100%); background: linear-gradient(90deg, var(--vermilion) calc(var(--alone) / (var(--alone) + var(--added)) * 100%), var(--cyan) 0); }
+.count-bars i { grid-column: 1 / -1; height: 36px; width: calc((var(--alone) + var(--added)) / var(--most, 81) * 100%); background: linear-gradient(90deg, var(--first, var(--vermilion)) calc(var(--alone) / (var(--alone) + var(--added)) * 100%), var(--second, var(--cyan)) 0); }
 
 /* ---------- place, search, results ---------- */
 .find { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
@@ -334,6 +335,33 @@ body > dialog button { border: 3px solid var(--ink); border-radius: 0; backgroun
 .assistant-review pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 body > dialog .assistant-decline { background: transparent; color: var(--ink); }
 
+/* ---------- join with a dome of your own ---------- */
+.join { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); }
+.join-form { background: var(--cyan); padding: clamp(36px, 5vw, 76px) var(--edge); }
+.join-form h2 { margin-bottom: 16px; }
+.join-form .note { max-width: 56ch; }
+.join-form .error { white-space: pre-line; }
+.join-form :focus-visible { outline-color: var(--ink); }
+.join-form .btn:hover { background: var(--white); border-color: var(--ink); }
+.join-form .small { margin-top: 12px; font-weight: 600; max-width: 56ch; }
+.tick { display: flex; gap: 14px; align-items: center; min-height: 44px; font-weight: 700; cursor: pointer; }
+.tick input { appearance: none; flex: none; width: 32px; height: 32px; margin: 0; border: 3px solid var(--ink); border-radius: 0; background: var(--white); cursor: pointer; }
+.tick input:checked { background: linear-gradient(var(--ink), var(--ink)) content-box no-repeat var(--white); padding: 4px; }
+.tick small { display: block; font-size: 15px; font-weight: 500; }
+.join-status { margin-top: 14px; font-weight: 800; }
+.join-status:empty { display: none; }
+.join-side { background: var(--yellow); padding: clamp(36px, 5vw, 76px) var(--edge); }
+.join-side h3 { font-size: clamp(44px, 4.6vw, 72px); margin-bottom: 12px; }
+.join-side > p { max-width: 52ch; text-wrap: pretty; }
+.join-side .count-bars { --first: var(--cyan); --second: var(--vermilion); margin: 20px 0 0; }
+.join-answer { background: var(--ink); color: var(--white); padding: 20px 22px 24px; margin: 32px 0 44px; }
+.join-answer > * + * { margin-top: 8px; }
+.join-answer .a-who { font-weight: 700; color: var(--yellow); }
+.join-steps { counter-reset: step; display: grid; gap: 14px; }
+.join-steps li { counter-increment: step; position: relative; padding-left: 46px; min-height: 40px; max-width: 52ch; font-weight: 600; }
+.join-steps li::before { content: counter(step); position: absolute; left: 0; top: 0; font: 900 48px/.8 var(--big); }
+.join-steps code { font: 600 .95em/1 ui-monospace, Consolas, monospace; }
+
 .missing { min-height: 100svh; padding: 60px var(--edge); background: var(--yellow); }
 .missing h1 { font-size: clamp(72px, 14vw, 200px); margin-bottom: 24px; }
 
@@ -351,7 +379,7 @@ body > dialog .assistant-decline { background: transparent; color: var(--ink); }
   .top { position: static; }
   .scrub { grid-template-columns: minmax(0, 1fr) auto; }
   .scrub-main { grid-column: 1 / -1; grid-row: 2; }
-  .find, .count, .assistant-intro { grid-template-columns: minmax(0, 1fr); }
+  .find, .count, .assistant-intro, .join { grid-template-columns: minmax(0, 1fr); }
   .note { min-height: 0; }
   .results-list li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .r-window { grid-column: 1 / -1; }
@@ -389,7 +417,8 @@ body > dialog .assistant-decline { background: transparent; color: var(--ink); }
   .map-key { font-size: 13px; }
   .map-key span { padding: 6px 8px; }
   .fields { gap: 12px; }
-  .field:has(#home-sun), .field:has(#home-alt) { grid-column: 1 / -1; }
+  .join-form .fields { align-items: end; }
+  .field:has(#home-sun), .field:has(#home-alt), .join-form .field:has(select, [name="closedNights"]) { grid-column: 1 / -1; }
   .agents ol, .agents ul { grid-auto-flow: row; }
   .choice-row { display: block; }
   .choice label { display: block; margin: 0 0 -3px; }
@@ -421,7 +450,7 @@ body > dialog .assistant-decline { background: transparent; color: var(--ink); }
 @media print {
   @page { margin: 14mm; }
   body { background: none; font-size: 12pt; }
-  .top, .opening, .map-block, .find, .transit, .assistant, .how, .no-print, .plan-status, .skip, body > dialog { display: none !important; }
+  .top, .opening, .map-block, .find, .count, .transit, .assistant, .join, .how, .no-print, .plan-status, .skip, body > dialog { display: none !important; }
   .print-only { display: block; }
   .plan { background: none; padding: 0; }
   .has-plan .sheet:not(.in-use) { display: none; }

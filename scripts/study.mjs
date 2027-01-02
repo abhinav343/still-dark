@@ -5,26 +5,19 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { COUNT_MIN_DEPTH_PCT, COUNT_START, FIVE_PLACES, countWindow, countedPlanets } from "../src/planner/count.js";
 import { eventsBetween, segmentsFrom } from "../src/planner/search.js";
 import { coveragePct, toText } from "../src/planner/segments.js";
 import { stitch } from "../src/planner/stitch.js";
 import { toIsoMinute } from "../src/sky/index.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const START = Date.UTC(2027, 0, 11);
-const END = Date.UTC(2027, 0, 25);
-const MIN_DEPTH_PCT = 0.5;
-const LIMITS = { minAltDeg: 30, maxSunAltDeg: -12 };
-const place = (id, latDeg, lonDeg) => ({ id, latDeg, lonDeg, ...LIMITS });
-const PLACES = [
-  place("Ladakh, India", 32.78, 78.96), place("Tenerife, Spain", 28.3, -16.51),
-  place("Sutherland, South Africa", -32.38, 20.81), place("New South Wales, Australia", -31.27, 149.06),
-  place("Arizona, United States", 31.96, -111.6), place("Coquimbo, Chile", -30.17, -70.81),
-];
+const { startMs: START, endMs: END } = countWindow(COUNT_START);
+const PLACES = [{ id: "Ladakh, India", latDeg: 32.78, lonDeg: 78.96, minAltDeg: 30, maxSunAltDeg: -12 }, ...FIVE_PLACES];
 
 const readJson = async (file) => JSON.parse(await readFile(path.join(ROOT, file), "utf8"));
 const snapshot = await readJson("src/data/planets.json");
-const planets = snapshot.planets.filter((p) => p.depthPct >= MIN_DEPTH_PCT);
+const planets = countedPlanets(snapshot.planets);
 const domes = await Promise.all(["tenerife_dome", "nsw_dome", "atacama_dome"].map(async (n) => ({ id: n, ...await readJson(`kit/domes/${n}.json`) })));
 
 const counts = { partly: 0, one: 0, relay: 0, relayWithOverlap: 0 };
@@ -73,7 +66,7 @@ for (const planet of planets) {
 
 const ladakh = homes.get(PLACES[0].id);
 const row = (label, value) => console.log(`| ${label} | ${value} |`);
-console.log(`Planet snapshot of ${snapshot.retrieved}: ${planets.length} planets with V under 13.5 and dips of at least ${MIN_DEPTH_PCT}%.`);
+console.log(`Planet snapshot of ${snapshot.retrieved}: ${planets.length} planets with V under 13.5 and dips of at least ${COUNT_MIN_DEPTH_PCT}%.`);
 console.log(`${events} transits have their middle between ${toIsoMinute(START)} and ${toIsoMinute(END)}.\n`);
 row("", "Transits");
 console.log("|---|---:|");

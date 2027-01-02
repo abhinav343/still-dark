@@ -5,7 +5,7 @@ import { cp, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { checkAgentNames, makeDome } from "../kit/make-dome.mjs";
+import { checkAgentNames, domeTemplate, makeDome } from "../kit/make-dome.mjs";
 import { headersFor } from "./headers.mjs";
 import { preloadScripts } from "./preload.mjs";
 
@@ -45,6 +45,7 @@ async function buildPlanner(origins, domes) {
     id: dome.network, label: dome.label, demo: dome.demo, area: dome.area,
     origin: origins[dome.network], url: `${origins[dome.network]}/${dome.network}`,
     latDeg: dome.latDeg, lonDeg: dome.lonDeg, minAltDeg: dome.minAltDeg, maxSunAltDeg: dome.maxSunAltDeg,
+    faintestVmag: dome.faintestVmag, minDepthPct: dome.minDepthPct,
   }));
   await writeFile(path.join(out, "data/partners.json"), `${JSON.stringify(partners, null, 2)}\n`);
   await fillTokens(out, Object.fromEntries(Object.entries(origins).map(([k, v]) => [`origin.${k}`, v])));
@@ -52,6 +53,8 @@ async function buildPlanner(origins, domes) {
   await writeFile(path.join(out, "_headers"), headersFor({ network: PLANNER, partners: partners.map((p) => p.origin) }));
   const { stdout, stderr } = await run(process.execPath, [path.join(SKILL, "scripts/build_network.mjs"), path.join(out, `${PLANNER}.hocon`), "--manifest", path.join(out, "agent-manifest.json")]);
   await checkAgentNames(out, PLANNER);
+  await mkdir(path.join(out, "kit"));
+  await writeFile(path.join(out, "kit/template.json"), JSON.stringify(await domeTemplate(out)));
   return { network: PLANNER, log: stdout + stderr };
 }
 

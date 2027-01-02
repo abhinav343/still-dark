@@ -1,49 +1,21 @@
 // The planner page. It draws the store's state and sends every press through planner/api.js,
 // the same functions the assistant's actions call.
 import * as api from "./planner/api.js";
+import { countFrom, countWindow } from "./planner/count.js";
+import { loadPlanets } from "./planner/data.js";
 import { store } from "./planner/store.js";
 import { tonight } from "./planner/labels.js";
 import { NightMap } from "./map.js";
+import { startJoin } from "./join.js";
+import { MIN, UTC, breather, clearRefusal, day, download, duration, formatter, h, listText, longDayUtc, minutes, ms, range, refuse, sentence, show, time } from "./parts.js";
 import { sunAltitude } from "./sky/index.js";
 
-const MIN = 60000;
 /** The label for coordinates the visitor typed. */
 const OWN_PLACE = "My telescope";
 const $ = (id) => document.getElementById(id);
-const page = { map: null, partners: [], places: [], start: 0, end: 0, now: Date.now(), consents: new Map(), asking: null, playing: 0, turn: 0, turning: 0, drawnHandover: "" };
+const page = { map: null, partners: [], places: [], start: 0, end: 0, now: Date.now(), consents: new Map(), asking: null, playing: 0, turn: 0, turning: 0, drawnHandover: "", counting: null };
 
 /* ---------- small helpers ---------- */
-
-/** Build an element. Text always goes in as text, never as HTML. */
-function h(tag, props = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [key, value] of Object.entries(props)) {
-    if (value === undefined || value === null || value === false) continue;
-    if (key === "on") for (const [type, run] of Object.entries(value)) node.addEventListener(type, run);
-    else if (key === "class") node.className = value;
-    else if (key === "style") for (const [name, v] of Object.entries(value)) node.style.setProperty(name, v);
-    else node.setAttribute(key, value === true ? "" : value);
-  }
-  node.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
-  return node;
-}
-
-const ms = (iso) => Date.parse(iso);
-const UTC = { timeZone: "UTC" };
-const formatter = (options) => new Intl.DateTimeFormat("en-GB", { hourCycle: "h23", ...options });
-const clockUtc = formatter({ ...UTC, hour: "2-digit", minute: "2-digit" });
-const dayUtc = formatter({ ...UTC, weekday: "short", day: "numeric", month: "short" });
-const longDayUtc = formatter({ ...UTC, weekday: "long", day: "numeric", month: "long", year: "numeric" });
-const time = (t) => clockUtc.format(t);
-const day = (t) => dayUtc.format(t).replace(",", "");
-const range = (from, to) => `${time(from)} to ${time(to)}`;
-const minutes = (from, to) => Math.round((to - from) / MIN);
-
-function duration(total) {
-  const hours = Math.floor(total / 60);
-  const rest = Math.round(total % 60);
-  return [hours ? `${hours} h` : "", rest || !hours ? `${rest} min` : ""].filter(Boolean).join(" ");
-}
 
 /** Local time at a site. A named time zone gives clock time. Without one, the Sun's time is close enough to plan by. */
 function local(site, t) {
@@ -53,12 +25,6 @@ function local(site, t) {
   return `about ${time(t + Math.round((site?.lonDeg ?? 0) / 15 * 2) * 30 * MIN)} by the Sun there`;
 }
 
-const sentence = (text) => {
-  const clean = String(text ?? "").trim();
-  if (!clean) return "";
-  return clean[0].toUpperCase() + clean.slice(1) + (/[.?]$/.test(clean) ? "" : ".");
-};
-const listText = (items) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 const partner = (id) => page.partners.find((p) => p.id === id);
 const shortName = (label) => String(label ?? "").replace(/\s*\((demo|example)\)\s*/i, "").replace(/ Dome$/, "").split(",")[0];
 /** The home label inside a sentence. */
@@ -73,11 +39,6 @@ function fill(container, ...nodes) {
   if (!active) return;
   const next = (key && container.querySelector(`[data-key="${CSS.escape(key)}"]`)) || container.querySelector("[data-key]");
   next?.focus({ preventScroll: true });
-}
-
-function show(node, text) {
-  node.textContent = text || "";
-  node.hidden = !text;
 }
 
 /* ---------- the map and the time slider ---------- */
@@ -215,14 +176,14 @@ function drawHome(home) {
   if (![...sun.options].some((o) => Number(o.value) === home.maxSunAltDeg)) sun.add(new Option(`Sun ${-home.maxSunAltDeg}° below`, String(home.maxSunAltDeg)));
   sun.value = String(home.maxSunAltDeg);
   const at = page.places.findIndex((p) => p.latDeg === home.latDeg && p.lonDeg === home.lonDeg);
-  $("home-place").value = at < 0 ? "own" : String(at);
+  $("home-place").value = $("count-place").value = at < 0 ? "own" : String(at);
   $("home-note").textContent = isExample(home)
     ? `This is an example: ${home.label.replace(/\s*\(example\)/i, "")}. Change it to your own place.`
     : `Planning for ${home.label === OWN_PLACE ? "your own coordinates" : home.label}.`;
 }
 
 function fillPlaces() {
-  $("home-place").replaceChildren(...page.places.map((p, i) => new Option(p.label, String(i))), new Option("My own coordinates", "own"));
+  for (const id of ["home-place", "count-place"]) $(id).replaceChildren(...page.places.map((p, i) => new Option(p.label, String(i))), new Option("My own coordinates", "own"));
 }
 
 function pickPlace() {
@@ -234,23 +195,34 @@ function pickPlace() {
   return newHome();
 }
 
-/** Show a refusal next to its form and move to the field it is about. */
-function refuse(form, box, result) {
-  show(box, sentence(result.reason || "That did not work"));
-  const field = result.field && form.elements.namedItem(result.field);
-  if (field?.setAttribute) {
-    field.setAttribute("aria-invalid", "true");
-    field.setAttribute("aria-describedby", box.id);
-    field.focus();
-  }
+/* ---------- alone and together, counted for this home ---------- */
+
+function drawCount(home, count, { startMs, endMs }) {
+  const own = home.label === OWN_PLACE;
+  const who = own ? "your telescope" : `a telescope in ${shortName(home.label)}`;
+  const [from, to] = [startMs, endMs].map((t) => formatter({ ...UTC, day: "numeric", month: "long" }).format(t));
+  const year = new Date(endMs).getUTCFullYear();
+  const { alone, withDomes, together, sharing, planets } = count;
+  $("count-heading").replaceChildren(h("span", {}, `Alone, ${alone}.`), " ", h("span", {}, `Together, ${together}.`));
+  const sky = "The count is of what the sky allows, not of cloud.";
+  $("count-note").textContent = together
+    ? `That is how many transits ${who} can record from start to finish in two weeks. I counted ${planets} planets from ${from.split(" ")[1] === to.split(" ")[1] ? from.split(" ")[0] : from} to ${to} ${year}. Of the ${together}, ${sharing} also ${sharing === 1 ? "has" : "have"} the 20 shared minutes this page asks for at each handover. ${sky}`
+    : `I counted ${planets} planets from ${from} to ${to} ${year}, and ${who} can start none of their transits that could then be finished. It is too light there, or the stars stay too low. ${sky}`;
+  const bars = [[alone, own ? "Yours alone" : `${shortName(home.label)} alone`], [withDomes, "With the three demo domes"], [together, "With five places around the world"]];
+  $("count-bars").style.setProperty("--most", String(Math.max(1, withDomes, together)));
+  $("count-bars").replaceChildren(...bars.map(([total, words]) => h("li", { style: { "--alone": String(alone), "--added": String(total - alone) } },
+    h("b", {}, String(total)), h("span", {}, words), total ? h("i", { "aria-hidden": "true" }) : null)));
 }
 
-function clearRefusal(form, box) {
-  show(box, "");
-  for (const field of form.querySelectorAll("[aria-invalid]")) {
-    field.removeAttribute("aria-invalid");
-    field.removeAttribute("aria-describedby");
-  }
+/** Count again for a new home, in short steps so the page stays quick. The opening numbers are in the page already. */
+async function recount(home, quiet) {
+  page.counting?.abort();
+  const { signal } = page.counting = new AbortController();
+  const window = countWindow();
+  const count = await countFrom(home, { planets: await loadPlanets(), domes: page.partners, window, pause: breather(), signal });
+  if (!count) return;
+  drawCount(home, count, window);
+  if (!quiet) $("count-status").textContent = `For ${homeName(home)}: alone, ${count.alone}. Together, ${count.together}.`;
 }
 
 const numberIn = (id) => ($(id).value.trim() === "" ? NaN : Number($(id).value));
@@ -665,12 +637,7 @@ async function copyPlan(text) {
 }
 
 function downloadIcs(plan) {
-  const url = URL.createObjectURL(new Blob([api.planIcs(plan)], { type: "text/calendar" }));
-  const link = h("a", { href: url, download: `still-dark-${plan.transit.transitId.replace(/[^a-z0-9-]+/gi, "-")}.ics` });
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  download(`still-dark-${plan.transit.transitId.replace(/[^a-z0-9-]+/gi, "-")}.ics`, [api.planIcs(plan)], "text/calendar");
   $("plan-status").textContent = "Calendar file downloaded.";
 }
 
@@ -767,6 +734,7 @@ function draw() {
   const changed = (...keys) => keys.some((k) => was[k] !== seen[k]);
   if (changed("home")) {
     drawHome(state.home);
+    recount(state.home, !was.home).catch(console.error);
     if (page.map) page.map.darkAlt = state.home.maxSunAltDeg;
   }
   if (changed("search", "home")) drawResults(state);
@@ -817,6 +785,7 @@ async function start() {
   $("scrub-play").addEventListener("click", play);
   $("home-form").addEventListener("submit", submitHome);
   $("home-place").addEventListener("change", pickPlace);
+  $("count-place").addEventListener("change", () => { $("home-place").value = $("count-place").value; pickPlace(); });
   $("search-form").addEventListener("submit", submitSearch);
   $("ask-all").addEventListener("click", askAll);
   setRange(Date.now(), Date.now() + 1440 * MIN, Date.now());
@@ -834,6 +803,7 @@ async function start() {
   }
   fillPlaces();
   drawPartnerLinks();
+  startJoin({ partners: page.partners, shortName });
   readJson("./data/planets.json").then(drawCredit, () => {});
   store.subscribe(draw);
   draw();

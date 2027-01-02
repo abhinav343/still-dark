@@ -4,7 +4,15 @@ The Dome Kit builds a small static site for one observatory. The site shows your
 
 The three demo domes in this repository are made by the kit from one JSON file each. You can use the same tool for your own observatory.
 
-## What you need
+## The quick way: the form
+
+Open https://still-dark.pages.dev/#join, fill in the form and press **Make my site**. You get a ZIP file with the whole site. Unzip it and put the folder on your host. You need no Node.js and no copy of this repository.
+
+The form makes the same files as the command line below. It sets two fields for you: `network` comes from the name, and `holdCallers` is empty, so no planner can hold a time with you yet. To change either, take the `dome.json` from your download and use the command line.
+
+Your site shows the position you gave, so round it if you do not want the exact spot to be public.
+
+## What you need for the command line
 
 - Node.js 22 or newer. The kit has no packages to install.
 - A JSON file that describes your observatory (below).

@@ -4,7 +4,7 @@ A planet passing in front of its star dims the star for a few hours. Astronomers
 
 It is for university observatories and amateurs who follow exoplanet transits. To time one well you need the whole dip and about an hour of steady light on each side, and one telescope often cannot get all of that.
 
-I counted the transits of 216 planets over the two weeks from 11 January 2027, for six places around the world. 125 could be seen in full from one place. Another 92 could be seen in full only by two or more places taking turns, and 73 of those have at least 20 shared minutes at every handover. For Ladakh, the count goes from 20 alone to 81 with the other five places, or 65 with enough shared minutes. With only my three demo domes it goes from 20 to 55. This counts what the sky allows, not cloud. `npm run study` prints the full table.
+I counted the transits of 216 planets over the two weeks from 11 January 2027, for six places around the world. 125 could be seen in full from one place. Another 92 could be seen in full only by two or more places taking turns, and 73 of those have at least 20 shared minutes at every handover. For Ladakh, the count goes from 20 alone to 81 with the other five places, or 65 with enough shared minutes. With only my three demo domes it goes from 20 to 55. This counts what the sky allows, not cloud. `npm run study` prints the full table. The page runs the same count for any place you pick, in your browser.
 
 The live site is at https://still-dark.pages.dev. Three partner sites come with it. They are demo observatories I invented, placed at real locations:
 
@@ -59,7 +59,7 @@ npm run smoke
 npm run conformance
 ```
 
-`npm test` runs the unit, manifest, runtime and kit tests. `npm run smoke` walks through the built sites in Chrome, with a scripted model in place of a real one. `npm run conformance` runs the same checker the judges use on all four sites. Both need Chrome or Chromium installed.
+`npm test` runs the unit, manifest, runtime and kit tests. `npm run smoke` walks through the built sites in Chrome, with a scripted model in place of a real one. It also makes a dome with the form, runs it as its own site and asks it a question. `npm run conformance` runs the same checker the judges use on all four sites. Both need Chrome or Chromium installed.
 
 ## Where things are
 
@@ -71,7 +71,11 @@ npm run conformance
 
 ## The Dome Kit
 
-The three partners are made by the Dome Kit. An observatory writes one JSON file with its location, its limits and the nights it is closed, then runs:
+The three partners are made by the Dome Kit. There are two ways to use it, and both make the same files.
+
+**On the page.** Fill in the form under [Open your own dome](https://still-dark.pages.dev/#join). It shows how many more transits your telescope would complete with the demo domes, and how it would answer the question on the page. Then it gives you the whole site as a ZIP file. Your browser makes the files, so nothing you type is sent anywhere.
+
+**On the command line.** Write one JSON file with your location, your limits and the nights you are closed, then run:
 
 ```shell
 node kit/make-dome.mjs my-observatory.json --out my-site/
@@ -81,7 +85,7 @@ The output is a static site with its own agent and page. You can host it for fre
 
 ## Limits
 
-- The demo domes are not real telescopes, and no real observatory has joined yet. Joining takes one settings file and free hosting.
+- The demo domes are not real telescopes, and no real observatory has joined yet. Joining takes one form and free hosting.
 - A handover is a plan. It cannot promise clear sky, and it cannot combine the measurements.
 - A partner call costs the visitor model tokens. The runtime allows four partner calls and 90 seconds per message, and Still Dark uses at most three partner calls.
 - The horizon is a single minimum altitude, not a profile of the land around the telescope.
@@ -93,6 +97,8 @@ The output is a static site with its own agent and page. You can host it for fre
 - Weather comes from Open-Meteo, which is licensed under CC BY 4.0. Each page credits it.
 - The map outline comes from Natural Earth, through the world-atlas package.
 - The typeface is Sofia Sans, under the SIL Open Font License 1.1.
+
+I built Still Dark with [Claude Code](https://claude.com/claude-code), Anthropic's coding assistant. It helped with the code, the tests, the design and the writing.
 
 The agent runtime and the conformance checker come from the agentic-web repository by Cognizant AI Labs, under Apache 2.0. [NOTICE](NOTICE) lists each part and its licence.
 

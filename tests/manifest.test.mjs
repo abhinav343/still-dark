@@ -108,7 +108,8 @@ for (const env of ["local", "prod"]) {
       const problems = [];
       for (const file of await ownFiles(env, site)) {
         const text = await readFile(siteFile(env, site, file), "utf8");
-        if (/@@[A-Za-z_.]+@@/.test(text)) problems.push(`${file}: ${text.match(/@@[A-Za-z_.]+@@/)[0]}`);
+        // The Dome Kit's template keeps its tokens open. join.test.mjs checks that they all get filled.
+        if (file !== "kit/template.json" && /@@[A-Za-z_.]+@@/.test(text)) problems.push(`${file}: ${text.match(/@@[A-Za-z_.]+@@/)[0]}`);
         if (!file.startsWith("data/") && /\bTODO\b|\bFIXME\b|\[(placeholder|fill|insert|your )[^\]\n]*\]|lorem ipsum/i.test(text)) {
           problems.push(`${file}: ${text.match(/.{0,30}(\bTODO\b|\bFIXME\b|\[(placeholder|fill|insert|your )|lorem ipsum).{0,30}/i)[0]}`);
         }
